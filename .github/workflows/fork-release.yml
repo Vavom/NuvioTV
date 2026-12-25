@@ -38,7 +38,7 @@ jobs:
           PROPS
 
       - name: Build full release APKs
-        run: ./gradlew :app:assembleFullRelease --stacktrace
+        run: chmod +x gradlew && ./gradlew :app:assembleFullRelease --stacktrace
 
       - name: Publish GitHub Release
         env:
