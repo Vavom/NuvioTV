@@ -157,6 +157,12 @@ class ServicePageViewModel @Inject constructor(
         val state = _uiState.value
         loadJob = viewModelScope.launch {
             try {
+                if (BuildConfig.TMDB_API_KEY.isBlank()) {
+                    throw IllegalStateException(
+                        "TMDB API key not configured in this build " +
+                            "(add the TMDB_API_KEY repo secret and rebuild)"
+                    )
+                }
                 val decade = state.decadeStart
                 val dateGte = decade?.let { "$it-01-01" }
                 val dateLte = decade?.let { "${it + 9}-12-31" }
