@@ -183,7 +183,7 @@ class ServicePageViewModel @Inject constructor(
                         releaseDateLte = dateLte,
                         voteAverageGte = state.minRating,
                         watchRegion = service.watchRegion,
-                        withWatchProviders = service.tmdbProviderId.toString(),
+                        withWatchProviders = service.tmdbProviderId,
                         withWatchMonetizationTypes = "flatrate|free|ads"
                     )
                 } else {
@@ -198,7 +198,7 @@ class ServicePageViewModel @Inject constructor(
                         firstAirDateLte = dateLte,
                         voteAverageGte = state.minRating,
                         watchRegion = service.watchRegion,
-                        withWatchProviders = service.tmdbProviderId.toString(),
+                        withWatchProviders = service.tmdbProviderId,
                         withWatchMonetizationTypes = "flatrate|free|ads"
                     )
                 }
