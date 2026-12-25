@@ -47,7 +47,7 @@ object NuvioRadii {
         xxs = 2.dp,
         xs = 4.dp,
         sm = 8.dp,
-        md = 12.dp,
+        md = 14.dp // fork beta.16: mockup --radius,
         lg = 14.dp,
         xl = 16.dp,
         xxl = 20.dp,
@@ -58,10 +58,10 @@ object NuvioRadii {
 
 object NuvioShapes {
     val tokens = NuvioShapeTokens(
-        posterCard = RoundedCornerShape(NuvioRadii.tokens.md),
+        posterCard = RoundedCornerShape(NuvioRadii.tokens.lg),
         backdropCard = RoundedCornerShape(NuvioRadii.tokens.xl),
         collectionCard = RoundedCornerShape(NuvioRadii.tokens.xl),
-        button = RoundedCornerShape(NuvioRadii.tokens.md),
+        button = RoundedCornerShape(NuvioRadii.tokens.full),
         iconButton = RoundedCornerShape(NuvioRadii.tokens.md),
         chip = RoundedCornerShape(NuvioRadii.tokens.full),
         badge = RoundedCornerShape(NuvioRadii.tokens.xs),
@@ -71,7 +71,7 @@ object NuvioShapes {
         navItem = RoundedCornerShape(NuvioRadii.tokens.full),
         progress = RoundedCornerShape(NuvioRadii.tokens.xxs),
         slider = RoundedCornerShape(NuvioRadii.tokens.full),
-        field = RoundedCornerShape(NuvioRadii.tokens.md),
+        field = RoundedCornerShape(NuvioRadii.tokens.lg),
         menu = RoundedCornerShape(NuvioRadii.tokens.lg),
         circle = CircleShape
     )
