@@ -1422,6 +1422,31 @@ private fun PlaybackNavHost(
             )
         }
 
+        // Fork (beta.16): sports-first Live TV root screen. Items open the
+        // stream picker directly (videoId = meta id, contentType = the
+        // catalogue type, e.g. "channel") — the same route Detail's Play
+        // and Continue Watching use; Detail itself is movie/series-shaped.
+        rootComposable(Screen.LiveTv.route) {
+            com.nuvio.tv.fork.LiveTvScreen(
+                onWatch = { item ->
+                    navController.navigate(
+                        Screen.Stream.createRoute(
+                            videoId = item.id,
+                            contentType = item.apiType,
+                            title = item.title,
+                            poster = item.posterUrl,
+                            backdrop = item.backgroundUrl,
+                            logo = item.logoUrl,
+                            genres = item.category,
+                            contentId = item.id,
+                            contentName = item.title
+                        )
+                    )
+                },
+                onOpenAddons = { navController.navigate(Screen.AddonManager.route) }
+            )
+        }
+
         rootComposable(Screen.Settings.route) {
             SettingsScreen(
                 showBuiltInHeader = !hideBuiltInHeaders,
