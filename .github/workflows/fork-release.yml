@@ -36,6 +36,7 @@ jobs:
           NUVIO_RELEASE_KEY_ALIAS=nuviotv
           NUVIO_RELEASE_KEY_PASSWORD=sfjXvvKH0QzzLdw1W7VdSa1m
           NUVIO_RELEASE_STORE_PASSWORD=sfjXvvKH0QzzLdw1W7VdSa1m
+          TMDB_API_KEY=${{ secrets.TMDB_API_KEY }}
           PROPS
 
       - name: Build full release APKs
