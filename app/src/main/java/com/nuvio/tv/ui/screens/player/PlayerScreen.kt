@@ -3561,7 +3561,8 @@ private fun ProgressBar(
     /** Each chapter after the first gets a mark where it starts. */
     chapters: List<PlayerChapter> = emptyList()
 ) {
-    val accentBrush = NuvioTheme.palette.accentBrush()
+    // Fork beta.16: mockup accent-red played progress.
+    val accentBrush = androidx.compose.ui.graphics.SolidColor(Color(0xFFE50914))
     val seekBarLabel = stringResource(R.string.cd_seek_bar)
     val progress = if (duration > 0) {
         (currentPosition.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
