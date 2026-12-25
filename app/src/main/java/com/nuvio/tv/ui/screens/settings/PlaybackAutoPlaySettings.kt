@@ -87,6 +87,27 @@ internal fun PlaybackStreamSelectionSection(
         settings.streamAutoPlaySource
     }
 
+    // Fork beta.16: prominent auto-pick toggle. On = FIRST_STREAM (best-ranked
+    // playable stream; stream list hidden, Play just plays), off = MANUAL.
+    // An advanced REGEX_MATCH setup counts as on and is preserved when the
+    // toggle is switched on again; the mode picker below stays for advanced use.
+    SettingsToggleRow(
+        title = stringResource(R.string.fork_auto_pick_best_stream),
+        subtitle = stringResource(R.string.fork_auto_pick_best_stream_sub),
+        checked = settings.streamAutoPlayMode != StreamAutoPlayMode.MANUAL,
+        onToggle = {
+            onUpdate {
+                setStreamAutoPlayMode(
+                    if (settings.streamAutoPlayMode == StreamAutoPlayMode.MANUAL) {
+                        StreamAutoPlayMode.FIRST_STREAM
+                    } else {
+                        StreamAutoPlayMode.MANUAL
+                    }
+                )
+            }
+        }
+    )
+
     SettingsActionRow(
         title = stringResource(R.string.autoplay_stream_selection),
         subtitle = null,
