@@ -45,7 +45,7 @@ fun ForkFocusableBox(
     shape: Shape,
     backgroundColor: Color,
     modifier: Modifier = Modifier,
-    focusedScale: Float = 1.04f,
+    focusedScale: Float = 1.07f,
     unfocusedBorderColor: Color = Color.White.copy(alpha = 0.18f),
     focusedBorderColor: Color = Color.White,
     content: @Composable BoxScope.() -> Unit
@@ -54,7 +54,7 @@ fun ForkFocusableBox(
     var pressed by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(
         targetValue = when {
-            pressed -> 0.97f
+            pressed -> 0.95f
             focused -> focusedScale
             else -> 1f
         },
@@ -68,14 +68,14 @@ fun ForkFocusableBox(
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
-                shadowElevation = if (focused) 12f else 0f
+                shadowElevation = if (focused) 18f else 0f
                 this.shape = shape
                 clip = false
             }
             .clip(shape)
             .background(backgroundColor, shape)
             .border(
-                width = if (focused) 2.dp else 1.dp,
+                width = if (focused) 3.dp else 1.dp,
                 color = if (focused) focusedBorderColor else unfocusedBorderColor,
                 shape = shape
             )
