@@ -105,8 +105,8 @@ internal val SettingsPillRadius = NuvioRadii.tokens.full
 internal val SettingsSecondaryCardRadius = NuvioComponents.tokens.settings.secondaryCardRadius
 internal val SettingsRailItemHeight = NuvioComponents.tokens.settings.railItemHeight
 
-internal val SettingsZenRowShape = RoundedCornerShape(12.dp)
-internal val SettingsHorizonRowShape = RoundedCornerShape(10.dp)
+internal val SettingsZenRowShape = RoundedCornerShape(14.dp)
+internal val SettingsHorizonRowShape = RoundedCornerShape(14.dp)
 internal val SettingsHorizonGroupShape = RoundedCornerShape(16.dp)
 
 @Composable
