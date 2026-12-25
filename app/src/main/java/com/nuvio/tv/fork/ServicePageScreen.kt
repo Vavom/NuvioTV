@@ -23,7 +23,15 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CalendarToday
+import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.Sort
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -149,6 +157,7 @@ fun ServicePageScreen(
                     ForkMediaType.entries.forEach { mediaType ->
                         ForkChip(
                             label = mediaType.label,
+                            icon = if (mediaType == ForkMediaType.MOVIE) Icons.Default.Movie else Icons.Default.Tv,
                             selected = state.mediaType == mediaType,
                             selectedColor = service.brandColor,
                             modifier = if (mediaType == ForkMediaType.MOVIE) {
@@ -171,6 +180,7 @@ fun ServicePageScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 ForkChip(
+                    icon = Icons.Default.Category,
                     label = "Genre: ${state.genreName(state.genreId) ?: "All"} ▾",
                     selected = openFilter == ForkFilter.GENRE || state.genreId != null,
                     selectedColor = service.brandColor,
@@ -179,6 +189,7 @@ fun ServicePageScreen(
                     }
                 )
                 ForkChip(
+                    icon = Icons.Default.Star,
                     label = "Rating: ${state.minRating?.let { "$it+" } ?: "Any"} ▾",
                     selected = openFilter == ForkFilter.RATING || state.minRating != null,
                     selectedColor = service.brandColor,
@@ -187,6 +198,7 @@ fun ServicePageScreen(
                     }
                 )
                 ForkChip(
+                    icon = Icons.Default.CalendarToday,
                     label = "Year: ${state.decadeStart?.let { "${it}s" } ?: "All"} ▾",
                     selected = openFilter == ForkFilter.YEAR || state.decadeStart != null,
                     selectedColor = service.brandColor,
@@ -195,6 +207,7 @@ fun ServicePageScreen(
                     }
                 )
                 ForkChip(
+                    icon = Icons.Default.Sort,
                     label = "Sort: ${state.sort.label} ▾",
                     selected = openFilter == ForkFilter.SORT,
                     selectedColor = service.brandColor,
@@ -217,6 +230,7 @@ fun ServicePageScreen(
                     }
                     items(state.genres, key = { it.id }) { genre ->
                         ForkChip(
+                            icon = forkGenreIcon(genre.name),
                             label = genre.name,
                             selected = state.genreId == genre.id,
                             selectedColor = service.brandColor,
@@ -359,7 +373,8 @@ private fun ForkChip(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    selectedColor: Color = Color.White
+    selectedColor: Color = Color.White,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null
 ) {
     ForkFocusableBox(
         onClick = onClick,
@@ -368,13 +383,26 @@ private fun ForkChip(
         focusedScale = 1.07f,
         modifier = modifier
     ) {
-        Text(
-            text = label,
-            color = Color.White,
-            fontSize = 14.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp)
-        )
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(Modifier.width(7.dp))
+            }
+            Text(
+                text = label,
+                color = Color.White,
+                fontSize = 14.sp,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+            )
+        }
     }
 }
 
