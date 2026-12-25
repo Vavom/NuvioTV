@@ -255,4 +255,7 @@ sealed class Screen(val route: String) {
     data object ServicePage : Screen("fork_service/{serviceKey}") {
         fun createRoute(serviceKey: String): String = "fork_service/$serviceKey"
     }
+
+    // Fork (beta.16): sports-first Live TV root screen.
+    data object LiveTv : Screen("fork_live")
 }
