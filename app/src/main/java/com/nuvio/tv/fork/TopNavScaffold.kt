@@ -1,19 +1,27 @@
 package com.nuvio.tv.fork
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -25,41 +33,49 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavHostController
+import coil.compose.AsyncImage
 import com.nuvio.tv.DrawerItem
-import com.nuvio.tv.DrawerItemIcon
 import com.nuvio.tv.LocalContentFocusRequester
 import com.nuvio.tv.LocalRootContentInset
 import com.nuvio.tv.LocalSidebarExpanded
 import com.nuvio.tv.navigateToDrawerRoute
+import com.nuvio.tv.ui.components.BrandWordmark
 import com.nuvio.tv.ui.navigation.NuvioNavHost
 import com.nuvio.tv.ui.navigation.Screen
-import com.nuvio.tv.ui.util.rememberDrawerItemFocusRequesters
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.delay
 
 /**
- * Fork beta.16: slim top navigation from Noah's mockup — Home, Live TV,
- * Search, My List (Library) on the left; clock, profile and Settings on
- * the right. Replaces the sidebar scaffolds on root routes; non-root
- * routes (detail/stream/player/service) are full-screen with no nav.
- * Back on a root route focuses the nav; Back again exits. Down from the
- * nav returns focus to the content.
+ * Fork beta.18 (Noah's reference images): transparent top navigation over
+ * full-bleed hero artwork — no solid bar, just a top scrim gradient so the
+ * artwork fades into the nav. Nuvio wordmark top-left; Home / Movies /
+ * Series / Live TV / My List with the active item underlined; search icon,
+ * clock, settings gear and round profile avatar top-right.
+ *
+ * Home, Movies, Series and Live TV render full-bleed under the nav (no top
+ * padding); other root screens keep a 68dp inset so their content clears
+ * the nav. Non-root routes are full-screen with no nav. Back on a root
+ * route focuses the nav; Back again exits. Down from nav returns focus to
+ * the content.
  */
 @Composable
 fun ForkTopNavScaffold(
@@ -71,6 +87,7 @@ fun ForkTopNavScaffold(
     drawerItems: List<DrawerItem>,
     selectedDrawerRoute: String?,
     activeProfileName: String,
+    activeProfileAvatarUrl: String? = null,
     showProfileSelector: Boolean,
     onSwitchProfile: () -> Unit,
     onNavigate: (String) -> Unit,
@@ -78,23 +95,37 @@ fun ForkTopNavScaffold(
 ) {
     val showTopNav = currentRoute in rootRoutes
     val contentFocusRequester = remember { FocusRequester() }
-    val itemFocusRequesters = rememberDrawerItemFocusRequesters(drawerItems)
     var topNavHasFocus by remember { mutableStateOf(false) }
 
-    val orderedItems = remember(drawerItems) {
-        val priority = mapOf(
-            Screen.Home.route to 0,
-            Screen.LiveTv.route to 1,
-            Screen.Search.route to 2,
-            Screen.Library.route to 3,
-            Screen.Discover.route to 4,
-            Screen.Calendar.route to 5,
-            Screen.Settings.route to 99
-        )
-        drawerItems.sortedBy { priority[it.route] ?: 50 }
+    // Reference order. Movies/Series are fork browse screens (TMDB discover).
+    val navItems = remember(drawerItems) {
+        buildList {
+            add(Screen.Home.route to "Home")
+            add(Screen.Movies.route to "Movies")
+            add(Screen.Series.route to "Series")
+            add(Screen.LiveTv.route to "Live TV")
+            add(Screen.Library.route to "My List")
+            drawerItems.firstOrNull { it.route == Screen.Discover.route }
+                ?.let { add(it.route to it.label) }
+            drawerItems.firstOrNull { it.route == Screen.Calendar.route }
+                ?.let { add(it.route to it.label) }
+        }
     }
-    val leftItems = orderedItems.filter { it.route != Screen.Settings.route }
-    val settingsItem = orderedItems.firstOrNull { it.route == Screen.Settings.route }
+    val itemFocusRequesters = remember(navItems) {
+        navItems.associate { it.first to FocusRequester() }
+    }
+    val selectedRoute = when {
+        currentRoute in navItems.map { it.first } -> currentRoute
+        else -> selectedDrawerRoute
+    }
+    val fullBleedRoutes = remember {
+        setOf(
+            Screen.Home.route,
+            Screen.Movies.route,
+            Screen.Series.route,
+            Screen.LiveTv.route
+        )
+    }
 
     var clockText by remember { mutableStateOf("") }
     LaunchedEffect(Unit) {
@@ -110,9 +141,11 @@ fun ForkTopNavScaffold(
         if (topNavHasFocus) {
             onExitApp()
         } else {
-            val target = selectedDrawerRoute ?: orderedItems.firstOrNull()?.route
+            val target = selectedRoute ?: navItems.firstOrNull()?.first
             val requester = target?.let { itemFocusRequesters[it] }
-            if (requester == null || !runCatching { requester.requestFocus() }.getOrDefault(false)) {
+            if (requester == null ||
+                !runCatching { requester.requestFocus() }.getOrDefault(false)
+            ) {
                 onExitApp()
             }
         }
@@ -122,7 +155,13 @@ fun ForkTopNavScaffold(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = if (showTopNav) 68.dp else 0.dp)
+                .padding(
+                    top = when {
+                        !showTopNav -> 0.dp
+                        currentRoute in fullBleedRoutes -> 0.dp
+                        else -> 68.dp
+                    }
+                )
         ) {
             CompositionLocalProvider(
                 LocalSidebarExpanded provides false,
@@ -139,20 +178,28 @@ fun ForkTopNavScaffold(
         }
 
         if (showTopNav) {
+            // Top scrim: hero artwork fades under the nav, no hard edge.
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .fillMaxWidth()
+                    .height(120.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color.Black.copy(alpha = 0.62f),
+                                Color.Black.copy(alpha = 0.28f),
+                                Color.Transparent
+                            )
+                        )
+                    )
+            )
             Row(
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .fillMaxWidth()
-                    .height(68.dp)
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                Color(0xFF07090F).copy(alpha = 0.96f),
-                                Color(0xFF07090F).copy(alpha = 0.82f)
-                            )
-                        )
-                    )
-                    .padding(horizontal = 48.dp, vertical = 12.dp)
+                    .height(72.dp)
+                    .padding(horizontal = 48.dp)
                     .onFocusChanged { topNavHasFocus = it.hasFocus }
                     .onPreviewKeyEvent { keyEvent ->
                         if (keyEvent.key == Key.DirectionDown &&
@@ -165,61 +212,103 @@ fun ForkTopNavScaffold(
                         }
                     },
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(28.dp)
             ) {
-                leftItems.forEach { item ->
+                BrandWordmark(
+                    modifier = Modifier.height(30.dp).width(118.dp),
+                    contentDescription = "Nuvio"
+                )
+                navItems.forEach { (route, label) ->
                     ForkTopNavItem(
-                        item = item,
-                        label = if (item.route == Screen.Library.route) "My List" else item.label,
-                        selected = item.route == selectedDrawerRoute,
-                        focusRequester = itemFocusRequesters[item.route],
+                        label = label,
+                        selected = route == selectedRoute,
+                        underlineColor = if (route == Screen.LiveTv.route) {
+                            Color(0xFFE50914)
+                        } else {
+                            Color.White
+                        },
+                        focusRequester = itemFocusRequesters[route],
                         onClick = {
-                            onNavigate(item.route)
-                            navigateToDrawerRoute(navController, currentRoute, item.route)
+                            onNavigate(route)
+                            navigateToDrawerRoute(navController, currentRoute, route)
                         }
                     )
                 }
                 Spacer(Modifier.weight(1f))
+                ForkNavIconButton(
+                    selected = currentRoute == Screen.Search.route,
+                    onClick = {
+                        onNavigate(Screen.Search.route)
+                        navigateToDrawerRoute(
+                            navController, currentRoute, Screen.Search.route
+                        )
+                    }
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Search,
+                        contentDescription = "Search",
+                        tint = Color.White,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
                 if (clockText.isNotEmpty()) {
                     Text(
                         text = clockText,
-                        color = Color(0xFF98A2B8),
-                        fontSize = 15.sp,
+                        color = Color.White,
+                        fontSize = 17.sp,
                         fontWeight = FontWeight.SemiBold
                     )
                 }
-                if (showProfileSelector && activeProfileName.isNotEmpty()) {
+                ForkNavIconButton(
+                    selected = currentRoute == Screen.Settings.route,
+                    onClick = {
+                        onNavigate(Screen.Settings.route)
+                        navigateToDrawerRoute(
+                            navController, currentRoute, Screen.Settings.route
+                        )
+                    }
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Settings,
+                        contentDescription = "Settings",
+                        tint = Color.White.copy(alpha = 0.85f),
+                        modifier = Modifier.size(23.dp)
+                    )
+                }
+                if (activeProfileName.isNotEmpty() ||
+                    !activeProfileAvatarUrl.isNullOrBlank()
+                ) {
                     ForkFocusableBox(
-                        onClick = onSwitchProfile,
+                        onClick = { if (showProfileSelector) onSwitchProfile() },
                         shape = CircleShape,
                         backgroundColor = Color(0xFF171D2B),
-                        unfocusedBorderColor = Color(0xFF232B3D),
-                        modifier = Modifier.size(40.dp)
+                        unfocusedBorderColor = Color.White.copy(alpha = 0.35f),
+                        focusedScale = 1.1f,
+                        modifier = Modifier.size(42.dp)
                     ) {
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = activeProfileName.take(1).uppercase(),
-                                color = Color(0xFFF4F6FB),
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold
+                        if (!activeProfileAvatarUrl.isNullOrBlank()) {
+                            AsyncImage(
+                                model = activeProfileAvatarUrl,
+                                contentDescription = activeProfileName,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clip(CircleShape)
                             )
+                        } else {
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = activeProfileName.take(1).uppercase(),
+                                    color = Color(0xFFF4F6FB),
+                                    fontSize = 17.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
                     }
-                }
-                settingsItem?.let { item ->
-                    ForkTopNavItem(
-                        item = item,
-                        label = item.label,
-                        selected = item.route == selectedDrawerRoute,
-                        focusRequester = itemFocusRequesters[item.route],
-                        onClick = {
-                            onNavigate(item.route)
-                            navigateToDrawerRoute(navController, currentRoute, item.route)
-                        }
-                    )
                 }
             }
         }
@@ -228,47 +317,97 @@ fun ForkTopNavScaffold(
 
 @Composable
 private fun ForkTopNavItem(
-    item: DrawerItem,
     label: String,
     selected: Boolean,
+    underlineColor: Color,
     focusRequester: FocusRequester?,
     onClick: () -> Unit
 ) {
+    var focused by remember { mutableStateOf(false) }
+    val textColor by animateColorAsState(
+        targetValue = when {
+            focused || selected -> Color.White
+            else -> Color.White.copy(alpha = 0.62f)
+        },
+        animationSpec = tween(150),
+        label = "navTextColor"
+    )
+    val scale by animateFloatAsState(
+        targetValue = if (focused) 1.06f else 1f,
+        animationSpec = tween(150),
+        label = "navScale"
+    )
     ForkFocusableBox(
         onClick = onClick,
-        shape = RoundedCornerShape(999.dp),
-        backgroundColor = if (selected) Color(0xFFF4F6FB)
-        else Color(0xFF10141F).copy(alpha = 0.72f),
-        unfocusedBorderColor = if (selected) Color.Transparent else Color(0xFF232B3D),
-        focusedBorderColor = Color(0xFFE50914),
-        focusedScale = 1.05f,
+        shape = RoundedCornerShape(8.dp),
+        backgroundColor = Color.Transparent,
+        unfocusedBorderColor = Color.Transparent,
+        focusedBorderColor = Color.Transparent,
+        focusedScale = 1f,
         modifier = Modifier
-            .height(40.dp)
             .then(
-                if (focusRequester != null) Modifier.focusRequester(focusRequester)
-                else Modifier
+                if (focusRequester != null) {
+                    Modifier.focusRequester(focusRequester)
+                } else {
+                    Modifier
+                }
             )
+            .onFocusChanged { focused = it.isFocused }
+            .graphicsLayer { scaleX = scale; scaleY = scale }
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxHeight()
-                .padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        Column(
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            DrawerItemIcon(
-                iconRes = item.iconRes,
-                icon = item.icon,
-                tint = if (selected) Color(0xFF07090F) else Color(0xFF98A2B8),
-                modifier = Modifier.size(18.dp)
-            )
             Text(
                 text = label,
-                color = if (selected) Color(0xFF07090F) else Color(0xFFF4F6FB),
-                fontSize = 15.sp,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                color = textColor,
+                fontSize = 17.sp,
+                fontWeight = if (selected || focused) {
+                    FontWeight.Bold
+                } else {
+                    FontWeight.SemiBold
+                },
                 maxLines = 1
             )
+            Spacer(Modifier.height(5.dp))
+            Box(
+                modifier = Modifier
+                    .height(3.dp)
+                    .width(if (selected || focused) 30.dp else 0.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(
+                        if (focused && !selected) Color.White else underlineColor
+                    )
+            )
+        }
+    }
+}
+
+@Composable
+private fun ForkNavIconButton(
+    selected: Boolean,
+    onClick: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    ForkFocusableBox(
+        onClick = onClick,
+        shape = CircleShape,
+        backgroundColor = if (selected) {
+            Color.White.copy(alpha = 0.18f)
+        } else {
+            Color.Transparent
+        },
+        unfocusedBorderColor = Color.Transparent,
+        focusedBorderColor = Color.White,
+        focusedScale = 1.12f,
+        modifier = Modifier.size(44.dp)
+    ) {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            content()
         }
     }
 }
