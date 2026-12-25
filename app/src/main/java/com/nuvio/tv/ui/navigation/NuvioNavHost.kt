@@ -1426,6 +1426,28 @@ private fun PlaybackNavHost(
         // stream picker directly (videoId = meta id, contentType = the
         // catalogue type, e.g. "channel") — the same route Detail's Play
         // and Continue Watching use; Detail itself is movie/series-shaped.
+        // Fork beta.18: Movies / Series browse (TMDB discover).
+        rootComposable(Screen.Movies.route) {
+            com.nuvio.tv.fork.BrowseScreen(
+                mediaType = com.nuvio.tv.fork.ForkMediaType.MOVIE,
+                onNavigateToDetail = { itemId, itemType, addonBaseUrl ->
+                    navController.navigate(
+                        Screen.Detail.createRoute(itemId, itemType, addonBaseUrl)
+                    )
+                }
+            )
+        }
+        rootComposable(Screen.Series.route) {
+            com.nuvio.tv.fork.BrowseScreen(
+                mediaType = com.nuvio.tv.fork.ForkMediaType.SERIES,
+                onNavigateToDetail = { itemId, itemType, addonBaseUrl ->
+                    navController.navigate(
+                        Screen.Detail.createRoute(itemId, itemType, addonBaseUrl)
+                    )
+                }
+            )
+        }
+
         rootComposable(Screen.LiveTv.route) {
             com.nuvio.tv.fork.LiveTvScreen(
                 onWatch = { item ->
