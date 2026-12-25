@@ -258,4 +258,8 @@ sealed class Screen(val route: String) {
 
     // Fork (beta.16): sports-first Live TV root screen.
     data object LiveTv : Screen("fork_live")
+
+    // Fork beta.18: Movies / Series top-nav browse screens.
+    data object Movies : Screen("fork_movies")
+    data object Series : Screen("fork_series")
 }
