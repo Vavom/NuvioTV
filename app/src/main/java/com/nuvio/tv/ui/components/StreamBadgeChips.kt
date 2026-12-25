@@ -90,7 +90,8 @@ private fun getBadgeImageLoader(context: android.content.Context): ImageLoader {
 }
 
 /** Shared shape instance — all badge chips use the same corner radius. */
-private val BadgeChipShape = RoundedCornerShape(6.dp)
+// Fork beta.16: mockup quality/size/cached chips.
+private val BadgeChipShape = RoundedCornerShape(8.dp)
 
 /** Marquee scroll speed — matches FocusMarqueeText velocity for visual consistency. */
 private val MarqueeVelocity = 45.dp
