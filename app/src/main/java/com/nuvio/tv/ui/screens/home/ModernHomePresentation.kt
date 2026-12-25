@@ -130,6 +130,52 @@ internal fun buildModernHomePresentation(
             cache.upcomingRow = null
         }
 
+        // Fork beta.16 (Home A): "New This Week" row directly after
+        // Continue Watching / Upcoming, before the catalogue rows. Derived
+        // from already-loaded addon catalogue items by release date (TMDB
+        // discover would need the deferred API key), newest first, deduped.
+        // Window is 30 days so the row is populated from real addon data;
+        // hidden entirely when there is nothing recent.
+        run {
+            val today = java.time.LocalDate.now()
+            val seenIds = HashSet<String>()
+            val newItems = input.catalogRows
+                .flatMap { row -> row.items.map { item -> row to item } }
+                .mapNotNull { (row, item) ->
+                    val released = item.released?.take(10)?.let {
+                        runCatching { java.time.LocalDate.parse(it) }.getOrNull()
+                    } ?: return@mapNotNull null
+                    if (released.isAfter(today) || released.isBefore(today.minusDays(30))) {
+                        return@mapNotNull null
+                    }
+                    if (!seenIds.add(item.id)) return@mapNotNull null
+                    Triple(released, row, item)
+                }
+                .sortedByDescending { it.first }
+                .take(20)
+            if (newItems.size >= 3) {
+                add(
+                    HeroCarouselRow(
+                        key = "fork_new_this_week",
+                        title = "New This Week",
+                        globalRowIndex = -1,
+                        items = newItems.map { (_, row, item) ->
+                            buildCatalogItem(
+                                item = item,
+                                row = row,
+                                useLandscapePosters = input.useLandscapePosters,
+                                occurrence = 0,
+                                strTypeMovie = strTypeMovie,
+                                strTypeSeries = strTypeSeries,
+                                showFullReleaseDate = input.showFullReleaseDate,
+                                showImdbRatings = input.showImdbRatings
+                            ).copy(key = "fork_new_this_week:${item.id}")
+                        }.asStable()
+                    )
+                )
+            }
+        }
+
         visibleHomeRows.forEachIndexed { index, homeRow ->
             when (homeRow) {
                 is HomeRow.Catalog -> {
