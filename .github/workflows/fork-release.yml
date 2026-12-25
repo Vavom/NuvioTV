@@ -1,0 +1,55 @@
+name: Fork Release
+
+# Builds the fork APK and publishes it as a GitHub Release so the
+# in-app updater (pointed at Vavom/NuvioTV) can auto-pull it.
+# Trigger: push a version tag like v1.2.0-beta.11, or run manually.
+# Signing keystore is committed at repo root (nuviotv.jks) by owner's choice.
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Write local.properties (backend config + signing)
+        run: |
+          cat > local.properties <<'PROPS'
+          NUVIO_SUPABASE_URL=https://api.nuvio.tv
+          NUVIO_SUPABASE_ANON_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzgxNTIxMzQ2LCJleHAiOjE5MzkyMDEzNDZ9.tmQaj682pwzehpqlgCDMnySOqiUvpgRbrE43T4VJpDI
+          NUVIO_RELEASE_STORE_FILE=../nuviotv.jks
+          NUVIO_RELEASE_KEY_ALIAS=nuviotv
+          NUVIO_RELEASE_KEY_PASSWORD=sfjXvvKH0QzzLdw1W7VdSa1m
+          NUVIO_RELEASE_STORE_PASSWORD=sfjXvvKH0QzzLdw1W7VdSa1m
+          PROPS
+
+      - name: Build full release APKs
+        run: ./gradlew :app:assembleFullRelease --stacktrace
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          if [ "${GITHUB_REF_TYPE}" != "tag" ]; then
+            tag="build-${GITHUB_RUN_NUMBER}"
+          fi
+          mapfile -t apks < <(find app/build/outputs/apk/full/release -maxdepth 1 -name '*.apk' | sort)
+          gh release create "${tag}" "${apks[@]}" \
+            --title "Nuvio Fork ${tag}" \
+            --notes "Automated fork build from ${GITHUB_SHA}." \
+            --latest
