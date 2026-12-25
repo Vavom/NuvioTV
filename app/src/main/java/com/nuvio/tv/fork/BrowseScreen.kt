@@ -25,6 +25,28 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tv
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.Animation
+import androidx.compose.material.icons.filled.SentimentVerySatisfied
+import androidx.compose.material.icons.filled.LocalPolice
+import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.filled.TheaterComedy
+import androidx.compose.material.icons.filled.FamilyRestroom
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Nightlight
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.RocketLaunch
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Landscape
+import androidx.compose.material.icons.filled.LiveTv
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.filled.Newspaper
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -46,7 +68,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.data.remote.api.TmdbApi
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -503,28 +525,28 @@ private fun BrowsePosterCard(
 fun forkGenreIcon(genreName: String): ImageVector {
     val name = genreName.lowercase()
     return when {
-        "action" in name -> androidx.compose.material.icons.Icons.Default.Bolt
-        "adventure" in name -> androidx.compose.material.icons.Icons.Default.Explore
-        "animation" in name -> androidx.compose.material.icons.Icons.Default.Animation
-        "comedy" in name -> androidx.compose.material.icons.Icons.Default.SentimentVerySatisfied
-        "crime" in name -> androidx.compose.material.icons.Icons.Default.LocalPolice
-        "documentary" in name -> androidx.compose.material.icons.Icons.Default.Videocam
-        "drama" in name -> androidx.compose.material.icons.Icons.Default.TheaterComedy
-        "family" in name || "kids" in name -> androidx.compose.material.icons.Icons.Default.FamilyRestroom
-        "fantasy" in name -> androidx.compose.material.icons.Icons.Default.AutoAwesome
-        "history" in name -> androidx.compose.material.icons.Icons.Default.History
-        "horror" in name -> androidx.compose.material.icons.Icons.Default.Nightlight
-        "music" in name -> androidx.compose.material.icons.Icons.Default.MusicNote
-        "mystery" in name -> androidx.compose.material.icons.Icons.Default.Search
-        "romance" in name -> androidx.compose.material.icons.Icons.Default.Favorite
-        "sci-fi" in name -> androidx.compose.material.icons.Icons.Default.RocketLaunch
-        "thriller" in name -> androidx.compose.material.icons.Icons.Default.Visibility
-        "war" in name -> androidx.compose.material.icons.Icons.Default.Shield
-        "western" in name -> androidx.compose.material.icons.Icons.Default.Landscape
-        "reality" in name -> androidx.compose.material.icons.Icons.Default.LiveTv
-        "soap" in name -> androidx.compose.material.icons.Icons.Default.FavoriteBorder
-        "talk" in name -> androidx.compose.material.icons.Icons.Default.Chat
-        "news" in name || "politics" in name -> androidx.compose.material.icons.Icons.Default.Newspaper
+        "action" in name -> Icons.Default.Bolt
+        "adventure" in name -> Icons.Default.Explore
+        "animation" in name -> Icons.Default.Animation
+        "comedy" in name -> Icons.Default.SentimentVerySatisfied
+        "crime" in name -> Icons.Default.LocalPolice
+        "documentary" in name -> Icons.Default.Videocam
+        "drama" in name -> Icons.Default.TheaterComedy
+        "family" in name || "kids" in name -> Icons.Default.FamilyRestroom
+        "fantasy" in name -> Icons.Default.AutoAwesome
+        "history" in name -> Icons.Default.History
+        "horror" in name -> Icons.Default.Nightlight
+        "music" in name -> Icons.Default.MusicNote
+        "mystery" in name -> Icons.Default.Search
+        "romance" in name -> Icons.Default.Favorite
+        "sci-fi" in name -> Icons.Default.RocketLaunch
+        "thriller" in name -> Icons.Default.Visibility
+        "war" in name -> Icons.Default.Shield
+        "western" in name -> Icons.Default.Landscape
+        "reality" in name -> Icons.Default.LiveTv
+        "soap" in name -> Icons.Default.FavoriteBorder
+        "talk" in name -> Icons.Default.Chat
+        "news" in name || "politics" in name -> Icons.Default.Newspaper
         else -> Icons.Default.Movie
     }
 }
