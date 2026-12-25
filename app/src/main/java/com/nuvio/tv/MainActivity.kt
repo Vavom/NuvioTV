@@ -1206,6 +1206,9 @@ open class MainActivity : ComponentActivity() {
                             add(Screen.Library.route)
                             // Fork (beta.16): Live TV root screen.
                             add(Screen.LiveTv.route)
+                            // Fork beta.18: Movies / Series browse roots.
+                            add(Screen.Movies.route)
+                            add(Screen.Series.route)
                             if (!hideCalendar) {
                                 add(Screen.Calendar.route)
                             }
@@ -1357,6 +1360,7 @@ open class MainActivity : ComponentActivity() {
                                     drawerItems = drawerItems,
                                     selectedDrawerRoute = selectedDrawerRoute,
                                     activeProfileName = activeProfile?.name ?: "",
+                                    activeProfileAvatarUrl = activeProfileAvatarImageUrl,
                                     showProfileSelector = profiles.size > 1,
                                     onSwitchProfile = handleSwitchProfile,
                                     onNavigate = { optimisticRoute = it },
