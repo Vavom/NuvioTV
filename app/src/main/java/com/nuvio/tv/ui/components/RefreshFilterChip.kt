@@ -16,6 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -37,8 +38,9 @@ fun RefreshFilterChip(
     modifier: Modifier = Modifier
 ) {
     var isFocused by remember { mutableStateOf(false) }
+    // Fork beta.16: matches the white source pills.
     val contentColor = if (isFocused) {
-        NuvioTheme.colors.OnSecondary
+        Color.Black
     } else {
         NuvioTheme.colors.TextSecondary
     }
@@ -87,22 +89,22 @@ fun RefreshFilterChip(
             onFocusChanged(it.isFocused)
         },
         colors = FilterChipDefaults.colors(
-            containerColor = NuvioTheme.colors.BackgroundCard,
-            focusedContainerColor = NuvioTheme.colors.Secondary,
+            containerColor = Color.White.copy(alpha = 0.08f),
+            focusedContainerColor = Color.White,
             contentColor = contentColor,
             focusedContentColor = contentColor
         ),
         border = FilterChipDefaults.border(
             border = Border(
-                border = BorderStroke(NuvioTheme.spacing.hairline, NuvioTheme.colors.Border),
-                shape = RoundedCornerShape(20.dp)
+                border = BorderStroke(NuvioTheme.spacing.hairline, Color.White.copy(alpha = 0.18f)),
+                shape = RoundedCornerShape(percent = 50)
             ),
             focusedBorder = Border(
                 border = BorderStroke(NuvioTheme.spacing.xxs, NuvioTheme.colors.FocusRing),
-                shape = RoundedCornerShape(20.dp)
+                shape = RoundedCornerShape(percent = 50)
             )
         ),
-        shape = FilterChipDefaults.shape(shape = RoundedCornerShape(20.dp))
+        shape = FilterChipDefaults.shape(shape = RoundedCornerShape(percent = 50))
     ) {
         Icon(
             imageVector = Icons.Rounded.Refresh,
