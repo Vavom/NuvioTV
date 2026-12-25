@@ -64,8 +64,8 @@ object NuvioMotion {
         durations = NuvioMotionDurations(
             instant = 0,
             quick = 125,
-            fast = 180,
-            medium = 350,
+            fast = 150,
+            medium = 280,
             slow = 450,
             overlay = 400,
             sidebarLabelIn = 125,
@@ -84,9 +84,9 @@ object NuvioMotion {
             decelerate = LinearOutSlowInEasing,
             accelerate = CubicBezierEasing(0.4f, 0f, 1f, 1f)
         ),
-        focusScale = 1.02f,
-        selectedScale = 1.01f,
-        pressedScale = 0.98f,
+        focusScale = 1.06f,
+        selectedScale = 1.03f,
+        pressedScale = 0.95f,
         reducedMotionScale = 1f
     )
 
@@ -106,9 +106,9 @@ object NuvioMotion {
 
 object NuvioFocus {
     val tokens = NuvioFocusTokens(
-        scale = 1.02f,
-        subtleScale = 1.01f,
-        pressedScale = 0.98f,
+        scale = 1.06f,
+        subtleScale = 1.03f,
+        pressedScale = 0.95f,
         disabledScale = 1f,
         scrollViewportTarget = 0.42f,
         longPressInitialDelayMillis = 360L,
