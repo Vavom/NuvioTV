@@ -47,7 +47,7 @@ object NuvioRadii {
         xxs = 2.dp,
         xs = 4.dp,
         sm = 8.dp,
-        md = 14.dp // fork beta.16: mockup --radius,
+        md = 14.dp, // fork beta.16: mockup radius
         lg = 14.dp,
         xl = 16.dp,
         xxl = 20.dp,
