@@ -14,6 +14,7 @@ import com.nuvio.tv.core.tmdb.TmdbService
 import com.nuvio.tv.data.local.LayoutPreferenceDataStore
 import com.nuvio.tv.data.local.MDBListSettingsDataStore
 import com.nuvio.tv.data.local.PlayerSettingsDataStore
+import com.nuvio.tv.data.local.StreamAutoPlayMode
 import com.nuvio.tv.data.local.TraktAuthDataStore
 import com.nuvio.tv.data.local.TraktSettingsDataStore
 import com.nuvio.tv.data.local.TmdbSettingsDataStore
@@ -169,6 +170,32 @@ class MetaDetailsViewModel @Inject constructor(
     val effectiveAutoplayEnabled = playerSettingsDataStore.playerSettings
         .map(StreamAutoPlayPolicy::isEffectivelyEnabled)
         .distinctUntilChanged()
+
+    // Fork beta.16: raw auto-pick mode for the detail stream-picker section. The
+    // section's toggle is "on" for any non-MANUAL mode so an advanced REGEX_MATCH
+    // setup reads as on and is preserved when toggled on again.
+    val streamAutoPlayMode = playerSettingsDataStore.playerSettings
+        .map { it.streamAutoPlayMode }
+        .distinctUntilChanged()
+
+    /**
+     * Fork beta.16 auto-pick toggle (detail stream picker): on = FIRST_STREAM
+     * (best-ranked playable stream, same setter as Settings), off = MANUAL.
+     * Turning on while REGEX_MATCH is configured keeps REGEX_MATCH.
+     */
+    fun setAutoPickBestStream(enabled: Boolean) {
+        viewModelScope.launch {
+            val current = playerSettingsDataStore.playerSettings.first().streamAutoPlayMode
+            val next = when {
+                !enabled -> StreamAutoPlayMode.MANUAL
+                current == StreamAutoPlayMode.MANUAL -> StreamAutoPlayMode.FIRST_STREAM
+                else -> current
+            }
+            if (next != current) {
+                playerSettingsDataStore.setStreamAutoPlayMode(next)
+            }
+        }
+    }
 
     private var idleTimerJob: Job? = null
     private var listPickerLoadJob: Job? = null
