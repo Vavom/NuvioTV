@@ -107,6 +107,7 @@ import com.nuvio.tv.ui.components.StreamsSkeletonList
 import com.nuvio.tv.ui.screens.player.LoadingOverlay
 import com.nuvio.tv.ui.screens.player.AddonFilterChips
 import com.nuvio.tv.ui.screens.player.focusChip
+import com.nuvio.tv.ui.theme.NuvioPrimitives
 import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.ui.navigation.sourceSelectionRestoreTarget
 import androidx.compose.runtime.DisposableEffect
@@ -726,9 +727,18 @@ private fun LeftContentSection(
     ) {
         Column(
             verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.fillMaxWidth(0.8f)
+            // Fork beta.16: left-aligned cinematic title block (mockup).
+            horizontalAlignment = Alignment.Start,
+            modifier = Modifier.fillMaxWidth(0.85f)
         ) {
+            Box(
+                modifier = Modifier
+                    .width(48.dp)
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(percent = 50))
+                    .background(NuvioPrimitives.red500)
+            )
+            Spacer(modifier = Modifier.height(NuvioTheme.spacing.lg))
             if (logoModel != null && !logoLoadFailed) {
                 AsyncImage(
                     model = logoModel,
@@ -738,7 +748,7 @@ private fun LeftContentSection(
                         .fillMaxWidth()
                         .height(120.dp),
                     contentScale = ContentScale.Fit,
-                    alignment = Alignment.Center
+                    alignment = Alignment.CenterStart
                 )
             } else {
                 Text(
@@ -747,7 +757,7 @@ private fun LeftContentSection(
                     color = NuvioTheme.colors.TextPrimary,
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center
+                    textAlign = TextAlign.Start
                 )
             }
 
@@ -759,7 +769,7 @@ private fun LeftContentSection(
                     text = stringResource(R.string.stream_episode_label, season, episode),
                     style = MaterialTheme.typography.titleLarge,
                     color = NuvioTheme.extendedColors.textSecondary,
-                    textAlign = TextAlign.Center
+                    textAlign = TextAlign.Start
                 )
                 if (episodeName != null) {
                     Spacer(modifier = Modifier.height(NuvioTheme.spacing.xs))
@@ -770,7 +780,7 @@ private fun LeftContentSection(
                         color = NuvioTheme.colors.TextPrimary,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center
+                        textAlign = TextAlign.Start
                     )
                 }
                 if (runtime != null) {
@@ -786,7 +796,7 @@ private fun LeftContentSection(
                         text = runtimeText,
                         style = MaterialTheme.typography.bodyMedium,
                         color = NuvioTheme.extendedColors.textSecondary,
-                        textAlign = TextAlign.Center
+                        textAlign = TextAlign.Start
                     )
                 }
             } else {
@@ -797,7 +807,7 @@ private fun LeftContentSection(
                         text = infoText,
                         style = MaterialTheme.typography.bodyLarge,
                         color = NuvioTheme.extendedColors.textSecondary,
-                        textAlign = TextAlign.Center
+                        textAlign = TextAlign.Start
                     )
                 }
             }
@@ -937,7 +947,12 @@ private fun RightStreamSection(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .clip(RoundedCornerShape(NuvioTheme.radii.xl))
+                    .clip(RoundedCornerShape(14.dp))
+                    .border(
+                        width = NuvioTheme.spacing.hairline,
+                        color = NuvioTheme.colors.Border,
+                        shape = RoundedCornerShape(14.dp)
+                    )
                     .then(
                         if (hazeState != null) {
                             Modifier.hazeEffect(state = hazeState) {
@@ -950,10 +965,12 @@ private fun RightStreamSection(
                         }
                     )
                     .background(
+                        // Fork beta.16: mockup surface, mostly opaque so stream
+                        // rows stay readable over the backdrop.
                         if (hazeState != null) {
-                            Color(0xFF1C1C1E).copy(alpha = 0.65f)
+                            NuvioTheme.colors.BackgroundCard.copy(alpha = 0.82f)
                         } else {
-                            NuvioTheme.colors.BackgroundCard.copy(alpha = 0.5f)
+                            NuvioTheme.colors.BackgroundCard.copy(alpha = 0.92f)
                         }
                     )
                     .padding(NuvioTheme.spacing.lg)
@@ -963,16 +980,15 @@ private fun RightStreamSection(
                         modifier = Modifier
                             .padding(bottom = NuvioTheme.spacing.sm)
                             .height(36.dp)
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(NuvioTheme.colors.BackgroundCard)
-                            .border(NuvioTheme.spacing.hairline, NuvioTheme.colors.Border, RoundedCornerShape(20.dp))
+                            .clip(RoundedCornerShape(percent = 50))
+                            .background(Color.White)
                             .padding(horizontal = NuvioTheme.spacing.lg),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = text,
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                            color = NuvioTheme.colors.TextPrimary
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = Color.Black
                         )
                     }
                 }
@@ -1365,6 +1381,9 @@ private fun StreamsList(
                     showFileSizeBadges = showFileSizeBadges,
                     showAddonLogo = showAddonLogo,
                     badgePlacement = badgePlacement,
+                    // Fork beta.16: BEST = first-ranked stream (the one
+                    // auto-pick would choose). No seeder data exists.
+                    isBest = index == 0 && sharedStream == null,
                     reserveBadgeSpace = hasBadgeRules && stream.badges.isEmpty(),
                     label = partySourceLabel.takeIf { isPartySource },
                     onClick = { onStreamSelected(stream) },
@@ -1414,6 +1433,7 @@ private fun StreamCard(
     showAddonLogo: Boolean,
     badgePlacement: StreamBadgePlacement,
     reserveBadgeSpace: Boolean = false,
+    isBest: Boolean = false,
     onClick: () -> Unit,
     focusRequester: FocusRequester? = null,
     onFocusChanged: ((Boolean) -> Unit)? = null,
@@ -1427,7 +1447,7 @@ private fun StreamCard(
     val streamName = remember(stream, unknownStreamLabel) { stream.getDisplayNameOrNull() ?: unknownStreamLabel }
     val streamDescription = remember(stream) { stream.getDisplayDescription() }
     val hasBadges = stream.badges.isNotEmpty() || (showFileSizeBadges && stream.behaviorHints?.videoSize != null) || reserveBadgeSpace
-    val cardShape = RoundedCornerShape(NuvioTheme.radii.md)
+    val cardShape = RoundedCornerShape(14.dp) // fork beta.16 mockup radius
 
     var isFocused by remember { mutableStateOf(false) }
 
@@ -1467,18 +1487,30 @@ private fun StreamCard(
                 } else false
             } else Modifier),
         colors = CardDefaults.colors(
+            // Fork beta.16: raised mockup surface; focus lifts it a step and
+            // adds the white ring + slight scale below.
             containerColor = NuvioTheme.colors.BackgroundElevated,
-            focusedContainerColor = NuvioTheme.colors.BackgroundElevated
+            focusedContainerColor = NuvioTheme.colors.SurfaceVariant
         ),
         shape = CardDefaults.shape(shape = cardShape),
         border = CardDefaults.border(
-            border = outlineBorder(outlined, cardShape),
+            border = if (outlined) {
+                outlineBorder(outlined, cardShape)
+            } else {
+                Border(
+                    border = BorderStroke(
+                        NuvioTheme.spacing.hairline,
+                        NuvioTheme.colors.Border
+                    ),
+                    shape = cardShape
+                )
+            },
             focusedBorder = Border(
-                border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
+                border = BorderStroke(NuvioTheme.spacing.xxs, Color.White),
                 shape = cardShape
             )
         ),
-        scale = CardDefaults.scale(focusedScale = 1f)
+        scale = CardDefaults.scale(focusedScale = 1.02f, pressedScale = 0.99f)
     ) {
         Row(
             modifier = Modifier
@@ -1515,10 +1547,27 @@ private fun StreamCard(
                         text = streamName,
                         modifier = Modifier.weight(1f, fill = false),
                         style = MaterialTheme.typography.titleMedium.copy(
-                            textDirection = streamName.contentTextDirection()
+                            textDirection = streamName.contentTextDirection(),
+                            fontWeight = FontWeight.Bold
                         ),
                         color = NuvioTheme.colors.TextPrimary
                     )
+                    if (isBest) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(NuvioPrimitives.red500)
+                                .padding(horizontal = 7.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.fork_stream_best_badge),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White,
+                                maxLines = 1
+                            )
+                        }
+                    }
                     if (label != null) {
                         Text(
                             text = label,
