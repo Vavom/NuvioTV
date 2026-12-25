@@ -9,8 +9,12 @@ import com.nuvio.tv.R
  * home hero. [tmdbProviderId] is the TMDB watch-provider id used with
  * Discover's with_watch_providers filter; [watchRegion] is the catalogue
  * region queried for that provider (US for the US-only services, GB for
- * BBC iPlayer). [pillBackground] matches the logo artwork's own background
- * so the centred, padded logo blends into the pill with no clipping.
+ * BBC iPlayer). [pillBackground] is sampled pixel-exact from each logo
+ * artwork's own background (beta.16 fix: beta.15 used brand approximations
+ * for Disney/Prime/Max/Paramount, so the image rectangle showed inside
+ * the pill). Apple TV+ and BBC iPlayer artwork had gradient backgrounds
+ * no flat colour could match, so those two drawables were processed to
+ * transparency (lossless WebP) and sit on a deliberate flat pill colour.
  */
 data class StreamingService(
     val key: String,
@@ -38,7 +42,7 @@ val ForkStreamingServices: List<StreamingService> = listOf(
         tmdbProviderId = "337",
         watchRegion = "US",
         logoRes = R.drawable.fork_logo_disney,
-        pillBackground = Color(0xFF0B1E4B),
+        pillBackground = Color(0xFF020C42),
         brandColor = Color(0xFF1B5FCC)
     ),
     StreamingService(
@@ -47,7 +51,7 @@ val ForkStreamingServices: List<StreamingService> = listOf(
         tmdbProviderId = "9|119",
         watchRegion = "US",
         logoRes = R.drawable.fork_logo_prime,
-        pillBackground = Color(0xFF0799C6),
+        pillBackground = Color(0xFF0281B1),
         brandColor = Color(0xFF00A8E1)
     ),
     StreamingService(
@@ -65,7 +69,7 @@ val ForkStreamingServices: List<StreamingService> = listOf(
         tmdbProviderId = "1899",
         watchRegion = "US",
         logoRes = R.drawable.fork_logo_max,
-        pillBackground = Color(0xFF00002B),
+        pillBackground = Color(0xFF130E4B),
         brandColor = Color(0xFF3B2FD4)
     ),
     StreamingService(
@@ -83,7 +87,7 @@ val ForkStreamingServices: List<StreamingService> = listOf(
         tmdbProviderId = "531",
         watchRegion = "US",
         logoRes = R.drawable.fork_logo_paramount,
-        pillBackground = Color(0xFF0064FF),
+        pillBackground = Color(0xFF0266FF),
         brandColor = Color(0xFF0064FF)
     ),
     StreamingService(
@@ -101,7 +105,7 @@ val ForkStreamingServices: List<StreamingService> = listOf(
         tmdbProviderId = "38",
         watchRegion = "GB",
         logoRes = R.drawable.fork_logo_iplayer,
-        pillBackground = Color(0xFF1D0714),
+        pillBackground = Color(0xFF20061C),
         brandColor = Color(0xFFF54997)
     )
 )
