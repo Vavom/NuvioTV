@@ -636,6 +636,9 @@ internal fun HeroTitleBlock(
     mdbListRatingOrder: List<String> = com.nuvio.tv.domain.model.MDBListSettings.DEFAULT_RATING_ORDER,
     trailerPlaying: () -> Boolean = { false },
     descriptionAutoScrollEnabled: Boolean = false,
+    // Fork beta.16 (Home A): hero Play / + My List actions.
+    onPlayClick: (() -> Unit)? = null,
+    onMyListClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     // The providers read hero state that is rewritten on every focus move, often with an equal
@@ -674,7 +677,9 @@ internal fun HeroTitleBlock(
             mdbListShowOnHero = mdbListShowOnHero,
             mdbListRatingOrder = mdbListRatingOrder,
             trailerPlaying = trailerPlaying,
-            descriptionAutoScrollEnabled = descriptionAutoScrollEnabled
+            descriptionAutoScrollEnabled = descriptionAutoScrollEnabled,
+            onPlayClick = onPlayClick,
+            onMyListClick = onMyListClick
         )
     }
 }
@@ -687,7 +692,9 @@ private fun HeroTitleContent(
     mdbListShowOnHero: Boolean = false,
     mdbListRatingOrder: List<String> = com.nuvio.tv.domain.model.MDBListSettings.DEFAULT_RATING_ORDER,
     trailerPlaying: () -> Boolean = { false },
-    descriptionAutoScrollEnabled: Boolean = false
+    descriptionAutoScrollEnabled: Boolean = false,
+    onPlayClick: (() -> Unit)? = null,
+    onMyListClick: (() -> Unit)? = null
 ) {
     val preview = previewProvider() ?: return
     val highlighterEnabled = LocalRecompositionHighlighterEnabled.current
@@ -967,6 +974,15 @@ private fun HeroTitleContent(
                 maxLines = descriptionMaxLines,
                 autoScrollEnabled = descriptionAutoScrollEnabled,
                 paused = trailerPlaying,
+                modifier = Modifier.graphicsLayer { alpha = metaAlpha }
+            )
+        }
+
+        // Fork beta.16 (Home A): mockup hero actions under the synopsis.
+        if (onPlayClick != null) {
+            com.nuvio.tv.fork.ForkHeroActions(
+                onPlayClick = onPlayClick,
+                onMyListClick = onMyListClick,
                 modifier = Modifier.graphicsLayer { alpha = metaAlpha }
             )
         }
