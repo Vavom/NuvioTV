@@ -1,0 +1,530 @@
+package com.nuvio.tv.fork
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Tv
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import coil.compose.AsyncImage
+import com.nuvio.tv.BuildConfig
+import com.nuvio.tv.data.remote.api.TmdbApi
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+/**
+ * Fork beta.18: Movies / Series top-nav destinations from Noah's reference.
+ * TMDB Discover (no provider filter) with icon genre chips, sort chips and a
+ * poster grid with rating badges. Posters open Detail via tmdb: id, same as
+ * the service pages.
+ */
+data class BrowseUiState(
+    val mediaType: ForkMediaType = ForkMediaType.MOVIE,
+    val genreId: Int? = null,
+    val sort: ForkSort = ForkSort.POPULAR,
+    val items: List<ForkCatalogItem> = emptyList(),
+    val page: Int = 0,
+    val hasMore: Boolean = false,
+    val isLoading: Boolean = true,
+    val isLoadingMore: Boolean = false,
+    val error: String? = null
+) {
+    val genres: List<ForkGenre>
+        get() = if (mediaType == ForkMediaType.MOVIE) ForkMovieGenres else ForkTvGenres
+
+    fun genreName(id: Int?): String? = genres.firstOrNull { it.id == id }?.name
+}
+
+@HiltViewModel
+class BrowseViewModel @Inject constructor(
+    private val tmdbApi: TmdbApi
+) : ViewModel() {
+    private val _uiState = MutableStateFlow(BrowseUiState())
+    val uiState: StateFlow<BrowseUiState> = _uiState.asStateFlow()
+
+    private var loadJob: Job? = null
+
+    private var typeSet = false
+
+    fun ensureType(mediaType: ForkMediaType) {
+        if (typeSet && _uiState.value.mediaType == mediaType) return
+        typeSet = true
+        _uiState.update {
+            it.copy(mediaType = mediaType, genreId = null, isLoading = true, error = null)
+        }
+        fetchPage(page = 1, append = false)
+    }
+
+    fun setGenre(genreId: Int?) {
+        if (_uiState.value.genreId == genreId) return
+        _uiState.update { it.copy(genreId = genreId, isLoading = true, error = null) }
+        fetchPage(page = 1, append = false)
+    }
+
+    fun setSort(sort: ForkSort) {
+        if (_uiState.value.sort == sort) return
+        _uiState.update { it.copy(sort = sort, isLoading = true, error = null) }
+        fetchPage(page = 1, append = false)
+    }
+
+    fun loadMore() {
+        val state = _uiState.value
+        if (!state.hasMore || state.isLoading || state.isLoadingMore) return
+        fetchPage(page = state.page + 1, append = true)
+    }
+
+    fun retry() {
+        _uiState.update { it.copy(isLoading = true, error = null) }
+        fetchPage(page = 1, append = false)
+    }
+
+    private fun fetchPage(page: Int, append: Boolean) {
+        loadJob?.cancel()
+        if (append) {
+            _uiState.update { it.copy(isLoadingMore = true) }
+        }
+        val state = _uiState.value
+        loadJob = viewModelScope.launch {
+            try {
+                if (BuildConfig.TMDB_API_KEY.isBlank()) {
+                    throw IllegalStateException(
+                        "TMDB API key not configured in this build"
+                    )
+                }
+                val voteCountGte =
+                    if (state.sort == ForkSort.TOP_RATED) 200 else null
+                val response = if (state.mediaType == ForkMediaType.MOVIE) {
+                    tmdbApi.discoverMovies(
+                        apiKey = BuildConfig.TMDB_API_KEY,
+                        language = "en-US",
+                        page = page,
+                        sortBy = state.sort.movieSortBy,
+                        voteCountGte = voteCountGte,
+                        withGenres = state.genreId?.toString()
+                    )
+                } else {
+                    tmdbApi.discoverTv(
+                        apiKey = BuildConfig.TMDB_API_KEY,
+                        language = "en-US",
+                        page = page,
+                        sortBy = state.sort.tvSortBy,
+                        voteCountGte = voteCountGte,
+                        withGenres = state.genreId?.toString()
+                    )
+                }
+                if (!response.isSuccessful) {
+                    throw IllegalStateException("TMDB returned ${response.code()}")
+                }
+                val body = response.body()
+                val newItems = body?.results.orEmpty().map { result ->
+                    ForkCatalogItem(
+                        tmdbId = result.id,
+                        title = result.title ?: result.name ?: "Untitled",
+                        posterUrl = result.posterPath?.let {
+                            "https://image.tmdb.org/t/p/w500$it"
+                        },
+                        year = (result.releaseDate ?: result.firstAirDate)?.take(4),
+                        rating = result.voteAverage?.takeIf { it > 0 },
+                        genreIds = result.genreIds.orEmpty()
+                    )
+                }
+                _uiState.update { current ->
+                    if (current.genreId != state.genreId ||
+                        current.sort != state.sort
+                    ) {
+                        current
+                    } else {
+                        current.copy(
+                            items = if (append) {
+                                (current.items + newItems).distinctBy { it.tmdbId }
+                            } else {
+                                newItems
+                            },
+                            page = page,
+                            hasMore = page < (body?.totalPages ?: page),
+                            isLoading = false,
+                            isLoadingMore = false,
+                            error = null
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        isLoadingMore = false,
+                        error = e.message ?: "Couldn't load catalogue"
+                    )
+                }
+            }
+        }
+    }
+}
+
+private val ForkBg = Color(0xFF07090F)
+private val ForkSurface = Color(0xFF10141F)
+private val ForkRaised = Color(0xFF171D2B)
+private val ForkText = Color(0xFFF4F6FB)
+private val ForkDim = Color(0xFF98A2B8)
+private val ForkAccent = Color(0xFFE50914)
+
+@Composable
+fun BrowseScreen(
+    mediaType: ForkMediaType,
+    onNavigateToDetail: (String, String, String) -> Unit,
+    viewModel: BrowseViewModel = hiltViewModel()
+) {
+    LaunchedEffect(mediaType) { viewModel.ensureType(mediaType) }
+    val state by viewModel.uiState.collectAsState()
+    val isMovie = state.mediaType == ForkMediaType.MOVIE
+    val gridState = rememberLazyGridState()
+
+    LaunchedEffect(gridState, state.items.size) {
+        snapshotFlow {
+            val info = gridState.layoutInfo
+            val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: 0
+            lastVisible >= info.totalItemsCount - 12
+        }.collect { nearEnd ->
+            if (nearEnd) viewModel.loadMore()
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ForkBg)
+            .padding(top = 84.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 48.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = if (isMovie) Icons.Default.Movie else Icons.Default.Tv,
+                contentDescription = null,
+                tint = ForkAccent,
+                modifier = Modifier.size(30.dp)
+            )
+            Spacer(Modifier.width(12.dp))
+            Text(
+                text = if (isMovie) "Movies" else "Series",
+                color = ForkText,
+                fontSize = 30.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
+        }
+        Spacer(Modifier.height(16.dp))
+
+        // Genre chips with icons.
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 48.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            item(key = "all") {
+                BrowseChip(
+                    label = "All",
+                    icon = if (isMovie) Icons.Default.Movie else Icons.Default.Tv,
+                    selected = state.genreId == null,
+                    onClick = { viewModel.setGenre(null) }
+                )
+            }
+            items(state.genres, key = { it.id }) { genre ->
+                BrowseChip(
+                    label = genre.name,
+                    icon = forkGenreIcon(genre.name),
+                    selected = state.genreId == genre.id,
+                    onClick = { viewModel.setGenre(genre.id) }
+                )
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 48.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            items(ForkSort.entries, key = { it.name }) { sort ->
+                BrowseChip(
+                    label = sort.label,
+                    icon = null,
+                    selected = state.sort == sort,
+                    onClick = { viewModel.setSort(sort) }
+                )
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+
+        when {
+            state.isLoading && state.items.isEmpty() -> {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = ForkAccent)
+                }
+            }
+            state.error != null && state.items.isEmpty() -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 48.dp),
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text(
+                        text = state.error ?: "Couldn't load catalogue",
+                        color = ForkText,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    BrowseChip(
+                        label = "Retry",
+                        icon = null,
+                        selected = true,
+                        onClick = { viewModel.retry() }
+                    )
+                }
+            }
+            state.items.isEmpty() -> {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(
+                        text = "Nothing here yet",
+                        color = ForkDim,
+                        fontSize = 17.sp
+                    )
+                }
+            }
+            else -> {
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(minSize = 150.dp),
+                    state = gridState,
+                    contentPadding = PaddingValues(
+                        start = 48.dp, end = 48.dp, bottom = 48.dp
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(22.dp),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    items(state.items, key = { it.tmdbId }) { item ->
+                        BrowsePosterCard(
+                            item = item,
+                            genreName = state.genreName(item.genreIds.firstOrNull()),
+                            onClick = {
+                                onNavigateToDetail(
+                                    "tmdb:${item.tmdbId}",
+                                    if (isMovie) "movie" else "series",
+                                    ""
+                                )
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BrowseChip(
+    label: String,
+    icon: ImageVector?,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    ForkFocusableBox(
+        onClick = onClick,
+        shape = RoundedCornerShape(999.dp),
+        backgroundColor = if (selected) Color.White else ForkRaised,
+        unfocusedBorderColor = Color(0xFF232B3D),
+        focusedScale = 1.07f
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = if (selected) Color.Black else ForkText,
+                    modifier = Modifier.size(17.dp)
+                )
+                Spacer(Modifier.width(7.dp))
+            }
+            Text(
+                text = label,
+                color = if (selected) Color.Black else ForkText,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun BrowsePosterCard(
+    item: ForkCatalogItem,
+    genreName: String?,
+    onClick: () -> Unit
+) {
+    Column {
+        ForkFocusableBox(
+            onClick = onClick,
+            shape = RoundedCornerShape(14.dp),
+            backgroundColor = ForkRaised,
+            unfocusedBorderColor = Color(0xFF232B3D),
+            focusedScale = 1.06f,
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(2f / 3f)
+        ) {
+            if (item.posterUrl != null) {
+                AsyncImage(
+                    model = item.posterUrl,
+                    contentDescription = item.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(ForkRaised, ForkSurface)
+                            )
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Movie,
+                        contentDescription = null,
+                        tint = ForkDim,
+                        modifier = Modifier.size(36.dp)
+                    )
+                }
+            }
+            item.rating?.let { rating ->
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(8.dp)
+                        .background(
+                            Color.Black.copy(alpha = 0.72f),
+                            RoundedCornerShape(999.dp)
+                        )
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Star,
+                        contentDescription = null,
+                        tint = Color(0xFFF5C518),
+                        modifier = Modifier.size(12.dp)
+                    )
+                    Spacer(Modifier.width(3.dp))
+                    Text(
+                        text = String.format("%.1f", rating),
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = item.title,
+            color = ForkText,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        val meta = listOfNotNull(item.year, genreName).joinToString(" · ")
+        if (meta.isNotEmpty()) {
+            Text(
+                text = meta,
+                color = ForkDim,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+
+/** Genre -> icon mapping (Noah: icons everywhere, no text-only chips). */
+fun forkGenreIcon(genreName: String): ImageVector {
+    val name = genreName.lowercase()
+    return when {
+        "action" in name -> androidx.compose.material.icons.Icons.Default.Bolt
+        "adventure" in name -> androidx.compose.material.icons.Icons.Default.Explore
+        "animation" in name -> androidx.compose.material.icons.Icons.Default.Animation
+        "comedy" in name -> androidx.compose.material.icons.Icons.Default.SentimentVerySatisfied
+        "crime" in name -> androidx.compose.material.icons.Icons.Default.LocalPolice
+        "documentary" in name -> androidx.compose.material.icons.Icons.Default.Videocam
+        "drama" in name -> androidx.compose.material.icons.Icons.Default.TheaterComedy
+        "family" in name || "kids" in name -> androidx.compose.material.icons.Icons.Default.FamilyRestroom
+        "fantasy" in name -> androidx.compose.material.icons.Icons.Default.AutoAwesome
+        "history" in name -> androidx.compose.material.icons.Icons.Default.History
+        "horror" in name -> androidx.compose.material.icons.Icons.Default.Nightlight
+        "music" in name -> androidx.compose.material.icons.Icons.Default.MusicNote
+        "mystery" in name -> androidx.compose.material.icons.Icons.Default.Search
+        "romance" in name -> androidx.compose.material.icons.Icons.Default.Favorite
+        "sci-fi" in name -> androidx.compose.material.icons.Icons.Default.RocketLaunch
+        "thriller" in name -> androidx.compose.material.icons.Icons.Default.Visibility
+        "war" in name -> androidx.compose.material.icons.Icons.Default.Shield
+        "western" in name -> androidx.compose.material.icons.Icons.Default.Landscape
+        "reality" in name -> androidx.compose.material.icons.Icons.Default.LiveTv
+        "soap" in name -> androidx.compose.material.icons.Icons.Default.FavoriteBorder
+        "talk" in name -> androidx.compose.material.icons.Icons.Default.Chat
+        "news" in name || "politics" in name -> androidx.compose.material.icons.Icons.Default.Newspaper
+        else -> Icons.Default.Movie
+    }
+}
