@@ -114,6 +114,9 @@ internal fun findRelocatedItemIndex(
 }
 
 @Composable
+// Fork (Home A): height reserved between hero and rows for service pills.
+private val FORK_PILL_STRIP_HEIGHT = 46.dp
+
 fun ModernHomeContent(
     uiState: HomeUiState,
     modernPresentation: ModernHomePresentationState = ModernHomePresentationState(),
@@ -147,7 +150,9 @@ fun ModernHomeContent(
     scrollToTopTrigger: Int = 0,
     onRequestLazyCatalogLoad: (String) -> Unit = {},
     onRowItemFocusedCallback: (String, Int, Boolean) -> Unit = { _, _, _ -> },
-    blockLeftOnFirstExpandedItem: Boolean = false
+    blockLeftOnFirstExpandedItem: Boolean = false,
+    // Fork (Home A): streaming-service pill -> service page.
+    onNavigateToServicePage: (String) -> Unit = {}
 ) {
     val onRowItemFocusedPassedDown = rememberUpdatedState(onRowItemFocusedCallback)
     val defaultBringIntoViewSpec = LocalBringIntoViewSpec.current
@@ -197,6 +202,14 @@ fun ModernHomeContent(
                         onNavigateToDetail(item.id, item.apiType, "")
                     },
                     onItemFocus = { item -> onItemFocus(item) }
+                )
+                // Fork (Home A): service pills even when there are no rows yet.
+                com.nuvio.tv.fork.ServicePillRow(
+                    onServiceClick = { service -> onNavigateToServicePage(service.key) },
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(start = 48.dp, end = 48.dp, bottom = 36.dp)
+                        .fillMaxWidth()
                 )
             }
         }
@@ -1149,7 +1162,9 @@ fun ModernHomeContent(
                 isFastScrolling = isFastScrolling,
                 onFastScrollingChanged = onFastScrollingChangedLambda,
                 contentFocusRequester = contentFocusRequester,
-                rowsViewportHeight = rowsViewportHeight,
+                // Fork (Home A): reserve a slim strip above the rows for the
+                // streaming-service pills (hero -> pills -> Continue Watching).
+                rowsViewportHeight = rowsViewportHeight - FORK_PILL_STRIP_HEIGHT,
                 catalogBottomPadding = NuvioTheme.spacing.none,
                 verticalRowBringIntoViewSpec = verticalRowBringIntoViewSpec,
                 onRowItemFocusedInternal = onRowItemFocusedInternalLambda,
@@ -1212,6 +1227,20 @@ fun ModernHomeContent(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .onFocusChanged { contentHasFocus.value = it.hasFocus }
+            )
+
+            // Fork (Home A): slim streaming-service logo pill row directly
+            // under the hero and above Continue Watching (the first row).
+            com.nuvio.tv.fork.ServicePillRow(
+                onServiceClick = { service -> onNavigateToServicePage(service.key) },
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(
+                        start = rowHorizontalPadding - 4.dp,
+                        end = rowHorizontalPadding,
+                        bottom = rowsViewportHeight - FORK_PILL_STRIP_HEIGHT + 2.dp
+                    )
+                    .fillMaxWidth()
             )
     }
 
