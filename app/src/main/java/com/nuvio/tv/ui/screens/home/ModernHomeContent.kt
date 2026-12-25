@@ -113,10 +113,10 @@ internal fun findRelocatedItemIndex(
     return currentIdentities.indexOf(previousIdentity).takeIf { it >= 0 }
 }
 
-@Composable
 // Fork (Home A): height reserved between hero and rows for service pills.
 private val FORK_PILL_STRIP_HEIGHT = 46.dp
 
+@Composable
 fun ModernHomeContent(
     uiState: HomeUiState,
     modernPresentation: ModernHomePresentationState = ModernHomePresentationState(),
