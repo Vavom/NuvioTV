@@ -16,6 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Border
@@ -76,9 +77,10 @@ fun SourceStatusFilterChip(
         shakeOffsetPx.animateTo(0f, tween(140, easing = FastOutSlowInEasing))
     }
 
+    // Fork beta.16: source pills — selected/focused solid white, dark text.
     val textColor = when {
         isError -> NuvioTheme.colors.Error
-        isFocused || isSelected -> NuvioTheme.colors.OnSecondary
+        isFocused || isSelected -> Color.Black
         else -> NuvioTheme.colors.TextSecondary
     }
 
@@ -98,10 +100,10 @@ fun SourceStatusFilterChip(
                 }
             },
         colors = FilterChipDefaults.colors(
-            containerColor = if (shouldUseNormalColors) NuvioTheme.colors.BackgroundCard else NuvioTheme.colors.Error.copy(alpha = 0.05f),
-            focusedContainerColor = if (shouldUseNormalColors) NuvioTheme.colors.Secondary else NuvioTheme.colors.Error.copy(alpha = 0.08f),
-            selectedContainerColor = if (shouldUseNormalColors) NuvioTheme.colors.Secondary else NuvioTheme.colors.Error.copy(alpha = 0.07f),
-            focusedSelectedContainerColor = if (shouldUseNormalColors) NuvioTheme.colors.Secondary else NuvioTheme.colors.Error.copy(alpha = 0.09f),
+            containerColor = if (shouldUseNormalColors) Color.White.copy(alpha = 0.08f) else NuvioTheme.colors.Error.copy(alpha = 0.05f),
+            focusedContainerColor = if (shouldUseNormalColors) Color.White else NuvioTheme.colors.Error.copy(alpha = 0.08f),
+            selectedContainerColor = if (shouldUseNormalColors) Color.White else NuvioTheme.colors.Error.copy(alpha = 0.07f),
+            focusedSelectedContainerColor = if (shouldUseNormalColors) Color.White else NuvioTheme.colors.Error.copy(alpha = 0.09f),
             contentColor = textColor,
             focusedContentColor = textColor,
             selectedContentColor = textColor,
@@ -109,8 +111,8 @@ fun SourceStatusFilterChip(
         ),
         border = FilterChipDefaults.border(
             border = Border(
-                border = BorderStroke(NuvioTheme.spacing.hairline, if (isError) NuvioTheme.colors.Error.copy(alpha = 0.7f) else NuvioTheme.colors.Border),
-                shape = RoundedCornerShape(20.dp)
+                border = BorderStroke(NuvioTheme.spacing.hairline, if (isError) NuvioTheme.colors.Error.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.18f)),
+                shape = RoundedCornerShape(percent = 50)
             ),
             focusedBorder = Border(
                 border = if (isError) {
@@ -118,11 +120,11 @@ fun SourceStatusFilterChip(
                 } else {
                     NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs)
                 },
-                shape = RoundedCornerShape(20.dp)
+                shape = RoundedCornerShape(percent = 50)
             ),
             selectedBorder = Border(
-                border = BorderStroke(NuvioTheme.spacing.hairline, if (isError) NuvioTheme.colors.Error.copy(alpha = 0.75f) else NuvioTheme.colors.Primary),
-                shape = RoundedCornerShape(20.dp)
+                border = BorderStroke(NuvioTheme.spacing.hairline, if (isError) NuvioTheme.colors.Error.copy(alpha = 0.75f) else Color.White),
+                shape = RoundedCornerShape(percent = 50)
             ),
             focusedSelectedBorder = Border(
                 border = if (isError) {
@@ -130,10 +132,10 @@ fun SourceStatusFilterChip(
                 } else {
                     NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs)
                 },
-                shape = RoundedCornerShape(20.dp)
+                shape = RoundedCornerShape(percent = 50)
             )
         ),
-        shape = FilterChipDefaults.shape(shape = RoundedCornerShape(20.dp))
+        shape = FilterChipDefaults.shape(shape = RoundedCornerShape(percent = 50))
     ) {
         Text(
             text = name,
