@@ -104,7 +104,6 @@ import com.nuvio.tv.domain.model.Meta
 import com.nuvio.tv.domain.model.Video
 import com.nuvio.tv.domain.model.EpisodeOptionsOverlayStyle
 import com.nuvio.tv.ui.components.FocusMarqueeText
-import com.nuvio.tv.ui.components.ImdbRatingSourceLabel
 import com.nuvio.tv.ui.components.LightweightCard
 import com.nuvio.tv.ui.components.MonochromePosterPlaceholder
 import com.nuvio.tv.ui.components.NuvioDialog
@@ -311,7 +310,9 @@ private fun SeasonTab(
     onFocused: (Int, Boolean) -> Unit
 ) {
     val tabShape = remember(isPosterMode) {
-        RoundedCornerShape(if (isPosterMode) SEASON_TAB_POSTER_CORNER_RADIUS else 20.dp)
+        // Fork beta.16: season pills are fully rounded, mockup-style.
+        if (isPosterMode) RoundedCornerShape(SEASON_TAB_POSTER_CORNER_RADIUS)
+        else RoundedCornerShape(percent = 50)
     }
     val tabBorder = CardDefaults.border(
         focusedBorder = Border(
@@ -329,7 +330,7 @@ private fun SeasonTab(
             shape = tabShape
         )
     )
-    val tabScale = CardDefaults.scale(focusedScale = 1.0f)
+    val tabScale = CardDefaults.scale(focusedScale = 1.05f, pressedScale = 0.97f)
     val textSecondary = NuvioTheme.extendedColors.textSecondary
     var isFocused by remember { mutableStateOf(false) }
     var longPressTriggered by remember { mutableStateOf(false) }
@@ -337,12 +338,20 @@ private fun SeasonTab(
     val label = if (season == 0) stringResource(R.string.episodes_specials) else stringResource(R.string.episodes_season, season)
     val isHighlighted = isFocused || (isSelected && !rowHasFocus)
     val containerColor by animateColorAsState(
-        targetValue = if (isSelected) NuvioTheme.colors.SurfaceVariant else NuvioTheme.colors.BackgroundCard,
+        // Fork beta.16: selected season pill is solid white (mockup); the rest
+        // are glass. Poster mode keeps its artwork surface.
+        targetValue = when {
+            isPosterMode && isSelected -> NuvioTheme.colors.SurfaceVariant
+            isPosterMode -> NuvioTheme.colors.BackgroundCard
+            isSelected -> Color.White
+            else -> Color.White.copy(alpha = 0.08f)
+        },
         animationSpec = NuvioMotion.mediumTween(),
         label = "seasonTabContainer"
     )
     val textColor by animateColorAsState(
         targetValue = when {
+            !isPosterMode && (isFocused || isSelected) -> Color.Black
             isFocused -> NuvioTheme.colors.OnSecondary
             isSelected -> NuvioTheme.colors.TextPrimary
             else -> textSecondary
@@ -415,7 +424,7 @@ private fun SeasonTab(
             shape = CardDefaults.shape(shape = tabShape),
             colors = CardDefaults.colors(
                 containerColor = containerColor,
-                focusedContainerColor = NuvioTheme.colors.Secondary
+                focusedContainerColor = if (isPosterMode) NuvioTheme.colors.Secondary else Color.White
             ),
             border = if (isPosterMode && isSelected && !rowHasFocus) selectedPosterTabBorder else tabBorder,
             scale = tabScale
@@ -426,8 +435,9 @@ private fun SeasonTab(
                 Text(
                     text = label,
                     style = MaterialTheme.typography.titleMedium,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
                     color = textColor,
-                    modifier = Modifier.padding(vertical = 10.dp, horizontal = 20.dp)
+                    modifier = Modifier.padding(vertical = 10.dp, horizontal = 22.dp)
                 )
             }
         }
@@ -927,9 +937,9 @@ private fun EpisodeCard(
             fontWeight = FontWeight.SemiBold
         )
     }
-    val badgeBgColor = remember { Color.Black.copy(alpha = 0.42f) }
+    val badgeBgColor = remember { Color.Black.copy(alpha = 0.55f) }
     val badgeShape = remember(cardMetrics.episodeBadgeCornerRadius) { RoundedCornerShape(cardMetrics.episodeBadgeCornerRadius) }
-    val progressBgColor = remember { Color.Black.copy(alpha = 0.45f) }
+    val progressBgColor = remember { Color.White.copy(alpha = 0.28f) }
     val notStartedBadgeColor = remember(textSecondary) { textSecondary.copy(alpha = 0.9f) }
     val thumbnailRequest = remember(context, episode.thumbnail, thumbnailWidthPx, thumbnailHeightPx, shouldBlur) {
         ImageRequest.Builder(context)
@@ -993,6 +1003,37 @@ private fun EpisodeCard(
             )
         )
     }
+    // Fork beta.16: "23m left" beside the progress bar, from the same
+    // WatchProgress the bar already uses (runtime+percent as fallback).
+    val strMinLeft = stringResource(R.string.cw_min_left)
+    val strHoursMinLeft = stringResource(R.string.cw_hours_min_left)
+    val timeLeftLabel = remember(watchProgress, episode.runtime, showProgress, strMinLeft, strHoursMinLeft) {
+        val progress = watchProgress
+        val runtimeMinutes = episode.runtime
+        if (!showProgress || progress == null) {
+            null
+        } else {
+            val remainingMs = when {
+                progress.duration > 0L -> {
+                    val position = if (progress.position > 0L) {
+                        progress.position
+                    } else {
+                        (progress.duration * progressPercent).toLong()
+                    }
+                    (progress.duration - position).coerceAtLeast(0L)
+                }
+                runtimeMinutes != null && runtimeMinutes > 0 ->
+                    (runtimeMinutes * 60_000L * (1f - progressPercent)).toLong().coerceAtLeast(0L)
+                else -> 0L
+            }
+            val totalMinutes = (remainingMs / 60_000L).toInt()
+            when {
+                totalMinutes <= 0 -> null
+                totalMinutes >= 60 -> strHoursMinLeft.format(totalMinutes / 60, totalMinutes % 60)
+                else -> strMinLeft.format(totalMinutes)
+            }
+        }
+    }
     val strEpisode = stringResource(R.string.episodes_episode)
     val strUnavailable = stringResource(R.string.episodes_unavailable)
     val episodeCode = remember(episode.episode, strEpisode) {
@@ -1000,7 +1041,7 @@ private fun EpisodeCard(
         episode.episode?.let { number -> "$prefix $number" } ?: prefix
     }
 
-    val primaryColor = NuvioTheme.colors.Secondary
+    val primaryColor = NuvioPrimitives.red500 // fork beta.16: mockup accent progress
     val textPrimary = NuvioTheme.colors.TextPrimary
     val focusRingBorder = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs)
 
@@ -1064,7 +1105,9 @@ private fun EpisodeCard(
         focusedBorder = Border(
             border = focusRingBorder,
             shape = shape
-        )
+        ),
+        // Fork beta.16: mockup focus scale (ring above carries the rest).
+        focusedScale = 1.04f
     ) {
         Box(
             modifier = Modifier
@@ -1171,7 +1214,7 @@ private fun EpisodeCard(
                     )
                 }
 
-                if (runtimeLabel != null || ratingLabel != null || formattedDate.isNotBlank()) {
+                if (runtimeLabel != null || ratingLabel != null || formattedDate.isNotBlank() || timeLeftLabel != null) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md),
@@ -1197,23 +1240,42 @@ private fun EpisodeCard(
                         }
 
                         ratingLabel?.let { rating ->
+                            // Fork beta.16: per-episode IMDb yellow badge chip (mockup).
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xs),
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .background(
+                                        color = NuvioPrimitives.imdb,
+                                        shape = RoundedCornerShape(5.dp)
+                                    )
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
                             ) {
-                                ImdbRatingSourceLabel(
-                                    logoModifier = Modifier
-                                        .width(cardMetrics.imdbLogoWidth)
-                                        .height(cardMetrics.imdbLogoHeight),
-                                    textStyle = metaLabelStyle,
-                                    textColor = textSecondary
+                                Text(
+                                    text = "IMDb",
+                                    style = metaLabelStyle,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color.Black,
+                                    maxLines = 1
                                 )
                                 Text(
                                     text = rating,
                                     style = ratingStyle,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.Black,
                                     maxLines = 1
                                 )
                             }
+                        }
+
+                        timeLeftLabel?.let { left ->
+                            Text(
+                                text = left,
+                                style = metaLabelStyle,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                maxLines = 1
+                            )
                         }
 
                         if (formattedDate.isNotBlank()) {
@@ -1416,9 +1478,9 @@ private fun rememberEpisodeCardMetrics(posterCardCornerRadiusDp: Int = 12): Epis
                 rowHorizontalPadding = NuvioTheme.spacing.huge,
                 rowVerticalPadding = 18.dp,
                 itemSpacing = 20.dp,
-                cardWidth = 400.dp,
-                cardHeight = 263.dp,
-                cornerRadius = userCornerRadius,
+                cardWidth = 440.dp,
+                cardHeight = 271.dp,
+                cornerRadius = maxOf(userCornerRadius, 14.dp),
                 contentPadding = 20.dp,
                 contentBottomPadding = NuvioTheme.spacing.xl,
                 episodeBadgeHorizontalPadding = 10.dp,
@@ -1442,9 +1504,9 @@ private fun rememberEpisodeCardMetrics(posterCardCornerRadiusDp: Int = 12): Epis
                 rowHorizontalPadding = 52.dp,
                 rowVerticalPadding = 18.dp,
                 itemSpacing = 18.dp,
-                cardWidth = 360.dp,
-                cardHeight = 235.dp,
-                cornerRadius = userCornerRadius,
+                cardWidth = 400.dp,
+                cardHeight = 243.dp,
+                cornerRadius = maxOf(userCornerRadius, 14.dp),
                 contentPadding = 18.dp,
                 contentBottomPadding = 22.dp,
                 episodeBadgeHorizontalPadding = 9.dp,
@@ -1468,9 +1530,9 @@ private fun rememberEpisodeCardMetrics(posterCardCornerRadiusDp: Int = 12): Epis
                 rowHorizontalPadding = NuvioTheme.spacing.xxxl,
                 rowVerticalPadding = NuvioTheme.spacing.lg,
                 itemSpacing = NuvioTheme.spacing.lg,
-                cardWidth = 320.dp,
-                cardHeight = 207.dp,
-                cornerRadius = userCornerRadius,
+                cardWidth = 352.dp,
+                cardHeight = 215.dp,
+                cornerRadius = maxOf(userCornerRadius, 14.dp),
                 contentPadding = NuvioTheme.spacing.lg,
                 contentBottomPadding = 20.dp,
                 episodeBadgeHorizontalPadding = NuvioTheme.spacing.sm,
@@ -1494,9 +1556,9 @@ private fun rememberEpisodeCardMetrics(posterCardCornerRadiusDp: Int = 12): Epis
                 rowHorizontalPadding = NuvioTheme.spacing.xxl,
                 rowVerticalPadding = 14.dp,
                 itemSpacing = 14.dp,
-                cardWidth = 280.dp,
-                cardHeight = 179.dp,
-                cornerRadius = userCornerRadius,
+                cardWidth = 308.dp,
+                cardHeight = 187.dp,
+                cornerRadius = maxOf(userCornerRadius, 14.dp),
                 contentPadding = 14.dp,
                 contentBottomPadding = NuvioTheme.spacing.lg,
                 episodeBadgeHorizontalPadding = 7.dp,
