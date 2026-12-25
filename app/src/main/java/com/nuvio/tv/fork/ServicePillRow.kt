@@ -31,19 +31,19 @@ fun ServicePillRow(
     modifier: Modifier = Modifier
 ) {
     LazyRow(
-        modifier = modifier.height(44.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = modifier.height(72.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically,
         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
     ) {
         items(ForkStreamingServices, key = { it.key }) { service ->
             ForkFocusableBox(
                 onClick = { onServiceClick(service) },
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(14.dp),
                 backgroundColor = service.pillBackground,
                 modifier = Modifier
-                    .width(86.dp)
-                    .height(36.dp)
+                    .width(150.dp)
+                    .height(58.dp)
             ) {
                 Image(
                     painter = painterResource(service.logoRes),
@@ -51,7 +51,7 @@ fun ServicePillRow(
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
                 )
             }
         }
