@@ -250,4 +250,9 @@ sealed class Screen(val route: String) {
             return "tmdb_entity_browse/${encode(entityKind)}/$entityId/${encode(entityName)}?sourceType=${encode(sourceType)}"
         }
     }
+
+    // Fork (Home A): full-screen streaming-service catalogue page.
+    data object ServicePage : Screen("fork_service/{serviceKey}") {
+        fun createRoute(serviceKey: String): String = "fork_service/$serviceKey"
+    }
 }
