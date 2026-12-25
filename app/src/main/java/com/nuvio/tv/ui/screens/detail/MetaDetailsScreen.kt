@@ -141,6 +141,7 @@ import coil3.request.crossfade
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalDensity
+import com.nuvio.tv.data.local.StreamAutoPlayMode
 import com.nuvio.tv.domain.model.ContentType
 import com.nuvio.tv.domain.model.isSeriesLikeType
 import com.nuvio.tv.domain.model.DetailImdbRatingsVisibility
@@ -538,6 +539,10 @@ fun MetaDetailsScreen(
     val posterCardCornerRadiusDp by viewModel.posterCardCornerRadiusDp.collectAsStateWithLifecycle()
     val effectiveAutoplayEnabled by viewModel.effectiveAutoplayEnabled.collectAsStateWithLifecycle(
         initialValue = false
+    )
+    // Fork beta.16: auto-pick state for the detail stream-picker section.
+    val streamAutoPlayMode by viewModel.streamAutoPlayMode.collectAsStateWithLifecycle(
+        initialValue = StreamAutoPlayMode.MANUAL
     )
     val selectedComment = uiState.selectedComment
     var commentOverlayDirection by remember { mutableIntStateOf(0) }
@@ -1131,6 +1136,8 @@ fun MetaDetailsScreen(
                         )
                     },
                     showManualPlayOption = effectiveAutoplayEnabled,
+                    autoPickEnabled = streamAutoPlayMode != StreamAutoPlayMode.MANUAL,
+                    onAutoPickToggle = viewModel::setAutoPickBestStream,
                     onPlayButtonFocused = { viewModel.onEvent(MetaDetailsEvent.OnPlayButtonFocused) },
                     onToggleLibrary = { viewModel.onEvent(MetaDetailsEvent.OnToggleLibrary) },
                     onLibraryLongPress = { viewModel.onEvent(MetaDetailsEvent.OnLibraryLongPress) },
@@ -1438,6 +1445,9 @@ private fun MetaDetailsContent(
     onPlayManuallyClick: (String) -> Unit,
     onPlayStartFromBeginningClick: (String) -> Unit = {},
     showManualPlayOption: Boolean,
+    // Fork beta.16: detail stream-picker section (auto-pick toggle).
+    autoPickEnabled: Boolean = false,
+    onAutoPickToggle: (Boolean) -> Unit = {},
     onPlayButtonFocused: () -> Unit,
     onToggleLibrary: () -> Unit,
     onLibraryLongPress: () -> Unit,
@@ -1554,6 +1564,8 @@ private fun MetaDetailsContent(
     var synopsisTruncated by remember(meta.id, meta.description) { mutableStateOf(false) }
     val heroPlayFocusRequester = if (synopsisTruncated || !(shufflePoolEmpty || isPlayEnabled)) null else heroPlayButtonFocusRequester
     val randomEpisodeFocusRequester = remember { FocusRequester() }
+    // Fork beta.16: entry point (manual-choice button) of the streams section.
+    val streamsFocusRequester = remember { FocusRequester() }
     val castTabFocusRequester = remember { FocusRequester() }
     val moreLikeTabFocusRequester = remember { FocusRequester() }
     val trailerTabFocusRequester = remember { FocusRequester() }
@@ -2292,7 +2304,8 @@ private fun MetaDetailsContent(
         hasVisiblePeopleSection,
         hasVisiblePeopleTabs
     ) {
-        var index = 1
+        // hero + streams section (fork beta.16) always precede the people rows.
+        var index = 2
         if (isSeries && seasons.isNotEmpty()) {
             index += 2
         }
@@ -2382,10 +2395,30 @@ private fun MetaDetailsContent(
         } else {
             castTabFocusRequester
         }
-    val episodesDownFocusRequester = when {
+    // Fork beta.16: one press down from the episode row lands on the streams
+    // section; one more press continues to cast/more-like-this as before.
+    val episodesDownFocusRequester = streamsFocusRequester
+    val streamsDownFocusRequester = when {
         hasVisiblePeopleTabs -> activePeopleTabFocusRequester
-        activePeopleTab == PeopleSectionTab.RATINGS -> ratingsContentFocusRequester
+        hasVisiblePeopleSection -> when (activePeopleTab) {
+            PeopleSectionTab.CAST -> castSectionFocusRequester
+            PeopleSectionTab.MORE_LIKE_THIS -> moreLikeSectionFocusRequester
+            PeopleSectionTab.TRAILER -> trailerSectionFocusRequester
+            PeopleSectionTab.COLLECTION -> collectionSectionFocusRequester
+            PeopleSectionTab.RATINGS -> ratingsContentFocusRequester
+        }
+        // No people section: leave null so natural traversal reaches
+        // comments / company rows below.
         else -> null
+    }
+    val streamsUpFocusRequester = when {
+        // Episode row present: back up into it (landing requester).
+        seasonDownFocusRequester != null -> seasonDownFocusRequester
+        // Series with visible season tabs but no episodes loaded yet.
+        isSeries && seasons.isNotEmpty() &&
+            !(seasons.size == 1 && meta.apiType.equals("other", ignoreCase = true)) ->
+            selectedSeasonFocusRequester
+        else -> heroPlayFocusRequester
     }
     val commentsUpFocusRequester = when {
         shouldSplitCollection && collection.isNotEmpty() -> collectionSectionFocusRequester
@@ -2396,8 +2429,8 @@ private fun MetaDetailsContent(
             PeopleSectionTab.COLLECTION -> collectionSectionFocusRequester
             PeopleSectionTab.RATINGS -> ratingsGridFocusRequester
         }
-        isSeries -> seasonDownFocusRequester ?: heroPlayFocusRequester
-        else -> heroPlayFocusRequester
+        // Fork beta.16: streams section sits directly above comments here.
+        else -> streamsFocusRequester
     }
     val canToggleEpisodeComments = isSeries && episodesForSeason.isNotEmpty()
     val commentsSelectedModeFocusRequester =
@@ -2579,16 +2612,16 @@ private fun MetaDetailsContent(
         val transparent = backgroundColor.copy(alpha = 0f).toArgb()
         val bmp = android.graphics.Bitmap.createBitmap(2, h, android.graphics.Bitmap.Config.ARGB_8888)
         val canvas = android.graphics.Canvas(bmp)
-        val startY = h * 0.38f
+        val startY = h * 0.30f
         val shader = android.graphics.LinearGradient(
             0f, startY, 0f, h.toFloat(),
             intArrayOf(
                 transparent,
-                backgroundColor.copy(alpha = 0.05f).toArgb(),
-                backgroundColor.copy(alpha = 0.18f).toArgb(),
-                backgroundColor.copy(alpha = 0.38f).toArgb(),
-                backgroundColor.copy(alpha = 0.60f).toArgb(),
-                backgroundColor.copy(alpha = 0.78f).toArgb(),
+                backgroundColor.copy(alpha = 0.10f).toArgb(),
+                backgroundColor.copy(alpha = 0.28f).toArgb(),
+                backgroundColor.copy(alpha = 0.50f).toArgb(),
+                backgroundColor.copy(alpha = 0.70f).toArgb(),
+                backgroundColor.copy(alpha = 0.85f).toArgb(),
                 backgroundColor.copy(alpha = 0.91f).toArgb(),
                 backgroundColor.copy(alpha = 0.97f).toArgb(),
                 backgroundColor.copy(alpha = 1f).toArgb()
@@ -2753,6 +2786,7 @@ private fun MetaDetailsContent(
                                 name == "season_tabs" -> selectedSeasonFocusRequester
                                 name.startsWith("episodes_") ->
                                     seasonDownFocusRequester ?: selectedSeasonFocusRequester
+                                name == "streams" -> streamsFocusRequester
                                 name == "cast_more_like_tabs" -> activePeopleTabFocusRequester
                                 name == "cast_or_more_like" -> when (activePeopleTab) {
                                     PeopleSectionTab.CAST -> castSectionFocusRequester
@@ -3078,6 +3112,21 @@ private fun MetaDetailsContent(
             }
         }
 
+        // Fork beta.16: stream picker below the fold — after the hero for
+        // movies, after the episode row for series. Manual choice reuses the
+        // existing manual-selection path; the toggle writes the same
+        // PlayerSettings mode as Settings.
+        item(key = "streams", contentType = "streams") {
+            StreamPickerSection(
+                autoPickEnabled = autoPickEnabled,
+                onAutoPickToggle = onAutoPickToggle,
+                onChooseStreamManually = heroPlayManualClick,
+                entryFocusRequester = streamsFocusRequester,
+                upFocusRequester = streamsUpFocusRequester,
+                downFocusRequester = streamsDownFocusRequester
+            )
+        }
+
         // Cast / More like this section
         if (hasVisiblePeopleSection) {
                 if (hasVisiblePeopleTabs) {
@@ -3086,7 +3135,7 @@ private fun MetaDetailsContent(
                             activeTab = activePeopleTab,
                             tabs = visiblePeopleTabItems,
                             tabsCanFocus = pendingRestoreType != RestoreTarget.COMPANY_OR_NETWORK,
-                            upFocusRequester = seasonDownFocusRequester ?: heroPlayFocusRequester,
+                            upFocusRequester = streamsFocusRequester,
                             ratingsDownFocusRequester = ratingsContentFocusRequester,
                             onTabFocused = { tab ->
                                 val lockedTab = when (pendingRestoreType) {
@@ -3129,7 +3178,7 @@ private fun MetaDetailsContent(
                                     listState = castRowListState,
                                     title = if (hasVisiblePeopleTabs) "" else strTabCast,
                                     leadingCast = directorWriterMembers,
-                                    upFocusRequester = if (hasVisiblePeopleTabs) castTabFocusRequester else seasonDownFocusRequester ?: heroPlayFocusRequester,
+                                    upFocusRequester = if (hasVisiblePeopleTabs) castTabFocusRequester else streamsFocusRequester,
                                     downFocusRequester = if (shouldShowCommentsSection && canToggleEpisodeComments) commentsSelectedModeFocusRequester else null,
                                     sectionFocusRequester = castSectionFocusRequester,
                                     restorePersonId = if (!childOverlayVisible && pendingRestoreType == RestoreTarget.CAST_MEMBER) pendingRestoreCastPersonId else null,
@@ -3163,7 +3212,7 @@ private fun MetaDetailsContent(
                                     listState = moreLikeThisListState,
                                     sourceLabel = moreLikeThisSourceLabel,
                                     posterCardCornerRadius = posterCardCornerRadiusDp.dp,
-                                    upFocusRequester = if (hasVisiblePeopleTabs) moreLikeTabFocusRequester else seasonDownFocusRequester ?: heroPlayFocusRequester,
+                                    upFocusRequester = if (hasVisiblePeopleTabs) moreLikeTabFocusRequester else streamsFocusRequester,
                                     downFocusRequester = if (shouldShowCommentsSection && canToggleEpisodeComments) commentsSelectedModeFocusRequester else null,
                                     sectionFocusRequester = moreLikeSectionFocusRequester,
                                     restoreItemId = if (!childOverlayVisible && pendingRestoreType == RestoreTarget.MORE_LIKE_THIS) pendingRestoreMoreLikeItemId else null,
@@ -3195,7 +3244,7 @@ private fun MetaDetailsContent(
                                     fallbackThumbnail = meta.backdropUrl,
                                     listState = trailerListState,
                                     posterCardCornerRadius = posterCardCornerRadiusDp.dp,
-                                    upFocusRequester = if (hasVisiblePeopleTabs) trailerTabFocusRequester else seasonDownFocusRequester ?: heroPlayFocusRequester,
+                                    upFocusRequester = if (hasVisiblePeopleTabs) trailerTabFocusRequester else streamsFocusRequester,
                                     downFocusRequester = when {
                                         shouldSplitCollection && collection.isNotEmpty() -> collectionSectionFocusRequester
                                         shouldShowCommentsSection && canToggleEpisodeComments -> commentsSelectedModeFocusRequester
@@ -3219,7 +3268,7 @@ private fun MetaDetailsContent(
                                     items = collection,
                                     listState = collectionListState,
                                     posterCardCornerRadius = posterCardCornerRadiusDp.dp,
-                                    upFocusRequester = if (hasVisiblePeopleTabs) collectionTabFocusRequester else seasonDownFocusRequester ?: heroPlayFocusRequester,
+                                    upFocusRequester = if (hasVisiblePeopleTabs) collectionTabFocusRequester else streamsFocusRequester,
                                     downFocusRequester = if (shouldShowCommentsSection && canToggleEpisodeComments) commentsSelectedModeFocusRequester else null,
                                     sectionFocusRequester = collectionSectionFocusRequester,
                                     restoreItemId = if (!childOverlayVisible && pendingRestoreType == RestoreTarget.COLLECTION) pendingRestoreCollectionItemId else null,
@@ -3255,7 +3304,7 @@ private fun MetaDetailsContent(
                                     upFocusRequester = if (hasVisiblePeopleTabs) {
                                         ratingsTabFocusRequester
                                     } else {
-                                        seasonDownFocusRequester ?: heroPlayFocusRequester
+                                        streamsFocusRequester
                                     },
                                     downFocusRequester = if (shouldShowCommentsSection && canToggleEpisodeComments) commentsSelectedModeFocusRequester else null,
                                     firstItemFocusRequester = ratingsContentFocusRequester,
@@ -3282,10 +3331,10 @@ private fun MetaDetailsContent(
                                 PeopleSectionTab.MORE_LIKE_THIS -> moreLikeSectionFocusRequester
                                 PeopleSectionTab.TRAILER -> trailerSectionFocusRequester
                                 PeopleSectionTab.RATINGS -> ratingsContentFocusRequester
-                                else -> seasonDownFocusRequester ?: heroPlayFocusRequester
+                                else -> streamsFocusRequester
                             }
                         } else {
-                            seasonDownFocusRequester ?: heroPlayFocusRequester
+                            streamsFocusRequester
                         },
                         sectionFocusRequester = collectionSectionFocusRequester,
                         restoreItemId = if (!childOverlayVisible && pendingRestoreType == RestoreTarget.COLLECTION) pendingRestoreCollectionItemId else null,
@@ -3892,6 +3941,27 @@ private fun BackdropLayer(
             modifier = Modifier
                 .fillMaxSize()
                 .drawLeftGradient(leftGradient) { gradientAlphaState.value }
+        )
+        // Fork beta.16: cinematic bottom fade into the page background. The
+        // bitmap was computed but never drawn before; gradientAlpha already
+        // fades it out for trailers / when scrolled past the hero.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawBehind {
+                    val gradientAlpha = gradientAlphaState.value
+                    if (gradientAlpha > 0f) {
+                        drawImage(
+                            bottomGradient,
+                            dstSize = androidx.compose.ui.unit.IntSize(
+                                size.width.toInt().coerceAtLeast(1),
+                                size.height.toInt().coerceAtLeast(1)
+                            ),
+                            alpha = gradientAlpha,
+                            filterQuality = androidx.compose.ui.graphics.FilterQuality.Low
+                        )
+                    }
+                }
         )
     }
 }
