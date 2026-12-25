@@ -1049,6 +1049,15 @@
     <string name="autoplay_mode_first">Auto-play first source</string>
     <string name="autoplay_mode_regex">Auto-play regex match</string>
     <string name="autoplay_stream_selection">Auto Stream Selection</string>
+    <!-- Fork beta.16: auto-pick best stream (detail stream picker + settings toggle) -->
+    <string name="fork_auto_pick_best_stream">Auto-pick best stream</string>
+    <string name="fork_auto_pick_best_stream_sub">Hide the torrent stream list — pressing Play automatically chooses the best-ranked stream for you.</string>
+    <string name="fork_detail_streams_title">Streams</string>
+    <string name="fork_detail_choose_stream_title">Choose stream</string>
+    <string name="fork_detail_auto_pick_on">Auto-pick on — the best-ranked stream is chosen for you when you press Play. No stream list to wade through.</string>
+    <string name="fork_detail_auto_pick_off">Auto-pick off — you\'ll choose a stream after pressing Play.</string>
+    <string name="fork_detail_choose_stream_manually">Choose stream manually</string>
+    <string name="fork_stream_best_badge">BEST</string>
     <string name="autoplay_post_play_recommendations">Post-play Recommendations</string>
     <string name="autoplay_post_play_recommendations_sub">Show recommendations near the end of movies and series.</string>
     <string name="autoplay_post_play_movie_threshold">Movie Recommendation Timing</string>
