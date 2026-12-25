@@ -898,7 +898,7 @@ fun ContinueWatchingCard(
                                     .fillMaxWidth(progressFraction)
                                     .clip(RoundedCornerShape(1.5.dp))
                                     .height(3.dp)
-                                    .background(NuvioTheme.colors.Secondary)
+                                    .background(Color(0xFFE50914)) // fork beta.16: mockup accent progress
                             )
                         }
                     }
@@ -1100,7 +1100,7 @@ private fun WideCardContent(
                             .fillMaxWidth(progressFraction)
                             .clip(RoundedCornerShape(1.5.dp))
                             .height(3.dp)
-                            .background(NuvioTheme.colors.Secondary)
+                            .background(Color(0xFFE50914)) // fork beta.16: mockup accent progress
                     )
                 }
                 Text(
