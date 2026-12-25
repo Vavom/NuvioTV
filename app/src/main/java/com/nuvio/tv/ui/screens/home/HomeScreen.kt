@@ -773,6 +773,9 @@ private fun ModernHomeRoute(
         onRequestLazyCatalogLoad = remember(viewModel) {
             { catalogKey: String -> viewModel.requestLazyCatalogLoad(catalogKey) }
         },
-        onNavigateToServicePage = onNavigateToServicePage
+        onNavigateToServicePage = onNavigateToServicePage,
+        onToggleHeroLibrary = remember(viewModel) {
+            { item, addonBaseUrl -> viewModel.togglePosterLibrary(item, addonBaseUrl) }
+        }
     )
 }
