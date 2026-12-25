@@ -50,7 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavHostController
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 import com.nuvio.tv.DrawerItem
 import com.nuvio.tv.LocalContentFocusRequester
 import com.nuvio.tv.LocalRootContentInset
