@@ -51,6 +51,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
@@ -83,7 +84,6 @@ import com.nuvio.tv.domain.model.Video
 import com.nuvio.tv.domain.model.NextToWatch
 import com.nuvio.tv.domain.model.isSeriesWithWatchableEpisodes
 import com.nuvio.tv.domain.model.isWatchedAsOneItem
-import com.nuvio.tv.ui.components.ImdbRatingSourceLabel
 import com.nuvio.tv.ui.components.MDBListRatingsRow
 import com.nuvio.tv.ui.components.SynopsisDescription
 import com.nuvio.tv.ui.theme.NuvioTheme
@@ -257,8 +257,13 @@ fun HeroContentSection(
                     Text(
                         text = meta.name,
                         style = MaterialTheme.typography.displayMedium,
+                        fontWeight = FontWeight.ExtraBold,
                         color = NuvioTheme.colors.TextPrimary,
-                        modifier = Modifier.padding(bottom = NuvioTheme.spacing.sm)
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .fillMaxWidth(0.75f)
+                            .padding(bottom = NuvioTheme.spacing.sm)
                     )
                 }
             }
@@ -393,7 +398,24 @@ fun HeroContentSection(
                     }
 
                     if (mdbListRatings?.isEmpty() == false) {
-                        MDBListRatingsRow(ratings = mdbListRatings, order = mdbListRatingOrder)
+                        // Fork beta.16: rating badges on a glass chip strip, mockup-style.
+                        Box(
+                            modifier = Modifier
+                                .background(
+                                    color = Color.Black.copy(alpha = 0.42f),
+                                    shape = RoundedCornerShape(percent = 50)
+                                )
+                                .border(
+                                    border = BorderStroke(
+                                        NuvioTheme.spacing.hairline,
+                                        Color.White.copy(alpha = 0.22f)
+                                    ),
+                                    shape = RoundedCornerShape(percent = 50)
+                                )
+                                .padding(horizontal = 14.dp, vertical = 7.dp)
+                        ) {
+                            MDBListRatingsRow(ratings = mdbListRatings, order = mdbListRatingOrder)
+                        }
                         Spacer(modifier = Modifier.height(14.dp))
                     }
 
@@ -516,7 +538,8 @@ internal fun PlayButton(
                 shape = RoundedCornerShape(NuvioTheme.spacing.xxl)
             )
         ),
-        contentPadding = PaddingValues(horizontal = NuvioTheme.spacing.xl, vertical = 14.dp)
+        scale = ButtonDefaults.scale(focusedScale = 1.05f, pressedScale = 0.97f),
+        contentPadding = PaddingValues(horizontal = 28.dp, vertical = 14.dp)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -531,7 +554,7 @@ internal fun PlayButton(
             Icon(
                 painter = playPainter,
                 contentDescription = null,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(20.dp)
             )
             AnimatedVisibility(
                 visible = text != null,
@@ -540,7 +563,8 @@ internal fun PlayButton(
             ) {
                 Text(
                     text = text ?: "",
-                    style = MaterialTheme.typography.labelLarge
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.ExtraBold
                 )
             }
         }
@@ -565,18 +589,28 @@ private fun ActionIconButtonPainter(
                 if (state.isFocused) onFocused()
             }
             .focusProperties { up = FocusRequester.Cancel },
+        // Fork beta.16: glass secondary button (mockup) — translucent white,
+        // hairline ring, inverts to solid white on focus.
         colors = IconButtonDefaults.colors(
-            containerColor = NuvioTheme.colors.BackgroundCard,
-            focusedContainerColor = NuvioTheme.colors.Secondary,
-            contentColor = NuvioTheme.colors.TextPrimary,
-            focusedContentColor = NuvioTheme.colors.OnSecondary
+            containerColor = Color.White.copy(alpha = 0.16f),
+            focusedContainerColor = Color.White,
+            contentColor = Color.White,
+            focusedContentColor = Color.Black
         ),
         border = IconButtonDefaults.border(
+            border = Border(
+                border = BorderStroke(
+                    NuvioTheme.spacing.hairline,
+                    Color.White.copy(alpha = 0.30f)
+                ),
+                shape = CircleShape
+            ),
             focusedBorder = Border(
                 border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
                 shape = CircleShape
             )
         ),
+        scale = IconButtonDefaults.scale(focusedScale = 1.08f, pressedScale = 0.95f),
         shape = IconButtonDefaults.shape(
             shape = CircleShape
         )
@@ -664,18 +698,28 @@ private fun ActionIconButton(
                     toggleableState = if (selected) ToggleableState.On else ToggleableState.Off
                 }
             },
+        // Fork beta.16: glass secondary button (mockup); selected (watched)
+        // keeps its solid fill, focus inverts to white.
         colors = IconButtonDefaults.colors(
-            containerColor = if (selected) selectedContainerColor else NuvioTheme.colors.BackgroundCard,
-            focusedContainerColor = NuvioTheme.colors.Secondary,
-            contentColor = if (selected) selectedContentColor else NuvioTheme.colors.TextPrimary,
-            focusedContentColor = NuvioTheme.colors.OnSecondary
+            containerColor = if (selected) selectedContainerColor else Color.White.copy(alpha = 0.16f),
+            focusedContainerColor = Color.White,
+            contentColor = if (selected) selectedContentColor else Color.White,
+            focusedContentColor = Color.Black
         ),
         border = IconButtonDefaults.border(
+            border = Border(
+                border = BorderStroke(
+                    NuvioTheme.spacing.hairline,
+                    Color.White.copy(alpha = 0.30f)
+                ),
+                shape = CircleShape
+            ),
             focusedBorder = Border(
                 border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
                 shape = CircleShape
             )
         ),
+        scale = IconButtonDefaults.scale(focusedScale = 1.08f, pressedScale = 0.95f),
         shape = IconButtonDefaults.shape(
             shape = CircleShape
         )
@@ -798,20 +842,30 @@ private fun MetaInfoRow(
             }
 
             imdbRating?.let { rating ->
+                // Fork beta.16: IMDb yellow badge chip (mockup).
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xs)
+                    horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xs),
+                    modifier = Modifier
+                        .background(
+                            color = Color(0xFFF5C518),
+                            shape = RoundedCornerShape(6.dp)
+                        )
+                        .padding(horizontal = 7.dp, vertical = 3.dp)
                 ) {
-                    ImdbRatingSourceLabel(
-                        logoModifier = Modifier.size(30.dp),
-                        textStyle = MaterialTheme.typography.labelLarge,
-                        textColor = NuvioTheme.extendedColors.textSecondary
+                    Text(
+                        text = "IMDb",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color.Black,
+                        maxLines = 1
                     )
                     val ratingText = remember(rating) { String.format("%.1f", rating) }
                     Text(
                         text = ratingText,
                         style = MaterialTheme.typography.labelLarge,
-                        color = NuvioTheme.extendedColors.textSecondary
+                        fontWeight = FontWeight.Bold,
+                        color = Color.Black
                     )
                 }
             }
@@ -886,8 +940,12 @@ private fun HeroMetaBadge(
 ) {
     Box(
         modifier = Modifier
+            .background(
+                color = Color.White.copy(alpha = 0.12f),
+                shape = RoundedCornerShape(6.dp)
+            )
             .border(
-                border = BorderStroke(NuvioTheme.spacing.hairline, contentColor.copy(alpha = 0.55f)),
+                border = BorderStroke(NuvioTheme.spacing.hairline, Color.White.copy(alpha = 0.25f)),
                 shape = RoundedCornerShape(6.dp)
             )
             .padding(horizontal = NuvioTheme.spacing.sm, vertical = NuvioTheme.spacing.xs),
