@@ -91,8 +91,8 @@ fun ServicePageScreen(
                 Brush.verticalGradient(
                     colors = listOf(
                         service.brandColor.copy(alpha = 0.38f),
-                        Color(0xFF0B0B10),
-                        Color(0xFF0B0B10)
+                        Color(0xFF07090F),
+                        Color(0xFF07090F)
                     )
                 )
             )
@@ -111,7 +111,7 @@ fun ServicePageScreen(
                     modifier = Modifier
                         .width(150.dp)
                         .height(54.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(14.dp))
                         .background(service.pillBackground),
                     contentAlignment = Alignment.Center
                 ) {
@@ -134,7 +134,7 @@ fun ServicePageScreen(
                     )
                     Text(
                         text = state.totalResults?.let { "$it titles" } ?: "Loading catalogue…",
-                        color = Color.White.copy(alpha = 0.65f),
+                        color = Color(0xFF98A2B8),
                         fontSize = 14.sp
                     )
                 }
@@ -281,7 +281,7 @@ fun ServicePageScreen(
                             )
                             Text(
                                 text = state.error ?: "",
-                                color = Color.White.copy(alpha = 0.6f),
+                                color = Color(0xFF98A2B8),
                                 fontSize = 14.sp
                             )
                             ForkChip(
@@ -365,7 +365,7 @@ private fun ForkChip(
         onClick = onClick,
         shape = RoundedCornerShape(999.dp),
         backgroundColor = if (selected) selectedColor else Color.White.copy(alpha = 0.10f),
-        focusedScale = 1.05f,
+        focusedScale = 1.07f,
         modifier = modifier
     ) {
         Text(
@@ -387,8 +387,8 @@ private fun ForkPosterCard(
     Column {
         ForkFocusableBox(
             onClick = onClick,
-            shape = RoundedCornerShape(12.dp),
-            backgroundColor = Color(0xFF1A1A22),
+            shape = RoundedCornerShape(14.dp),
+            backgroundColor = Color(0xFF171D2B),
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
@@ -441,7 +441,7 @@ private fun ForkPosterCard(
         if (meta.isNotEmpty()) {
             Text(
                 text = meta,
-                color = Color.White.copy(alpha = 0.6f),
+                color = Color(0xFF98A2B8),
                 fontSize = 12.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
