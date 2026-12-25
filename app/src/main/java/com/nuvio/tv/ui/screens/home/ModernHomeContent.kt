@@ -152,7 +152,9 @@ fun ModernHomeContent(
     onRowItemFocusedCallback: (String, Int, Boolean) -> Unit = { _, _, _ -> },
     blockLeftOnFirstExpandedItem: Boolean = false,
     // Fork (Home A): streaming-service pill -> service page.
-    onNavigateToServicePage: (String) -> Unit = {}
+    onNavigateToServicePage: (String) -> Unit = {},
+    // Fork beta.16 (Home A): hero "+ My List" toggle for the focused item.
+    onToggleHeroLibrary: (MetaPreview, String?) -> Unit = { _, _ -> }
 ) {
     val onRowItemFocusedPassedDown = rememberUpdatedState(onRowItemFocusedCallback)
     val defaultBringIntoViewSpec = LocalBringIntoViewSpec.current
@@ -1103,6 +1105,29 @@ fun ModernHomeContent(
                 mdbListShowOnHero = uiState.mdbListShowOnHero,
                 mdbListRatingOrder = uiState.mdbListRatingOrder,
                 descriptionAutoScrollEnabled = uiState.heroDescriptionAutoScrollEnabled,
+                // Fork beta.16 (Home A): hero Play opens the focused item
+                // (detail, where Play/resume lives); + My List toggles library.
+                onPlayClick = {
+                    when (val payload = focusedCatalogSelection.value?.payload) {
+                        is ModernPayload.Catalog ->
+                            onNavigateToDetail(payload.itemId, payload.itemType, payload.addonBaseUrl)
+                        is ModernPayload.ContinueWatching ->
+                            onContinueWatchingClick(payload.item)
+                        else -> uiState.heroItems.firstOrNull()?.let { item ->
+                            onNavigateToDetail(item.id, item.apiType, "")
+                        }
+                    }
+                },
+                onMyListClick = {
+                    val payload = focusedCatalogSelection.value?.payload
+                    if (payload is ModernPayload.Catalog) {
+                        carouselRows.list.asSequence()
+                            .flatMap { it.items.list.asSequence() }
+                            .firstOrNull { it.metaPreview?.id == payload.itemId }
+                            ?.metaPreview
+                            ?.let { item -> onToggleHeroLibrary(item, payload.addonBaseUrl) }
+                    }
+                },
                 modifier = heroMetadataModifier
             )
 
