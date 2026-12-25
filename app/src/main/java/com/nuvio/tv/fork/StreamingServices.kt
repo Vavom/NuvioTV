@@ -15,7 +15,7 @@ import com.nuvio.tv.R
 data class StreamingService(
     val key: String,
     val displayName: String,
-    val tmdbProviderId: Int,
+    val tmdbProviderId: String,
     val watchRegion: String,
     @DrawableRes val logoRes: Int,
     val pillBackground: Color,
@@ -26,7 +26,7 @@ val ForkStreamingServices: List<StreamingService> = listOf(
     StreamingService(
         key = "netflix",
         displayName = "Netflix",
-        tmdbProviderId = 8,
+        tmdbProviderId = "8",
         watchRegion = "US",
         logoRes = R.drawable.fork_logo_netflix,
         pillBackground = Color.Black,
@@ -35,7 +35,7 @@ val ForkStreamingServices: List<StreamingService> = listOf(
     StreamingService(
         key = "disney",
         displayName = "Disney+",
-        tmdbProviderId = 337,
+        tmdbProviderId = "337",
         watchRegion = "US",
         logoRes = R.drawable.fork_logo_disney,
         pillBackground = Color(0xFF0B1E4B),
@@ -44,7 +44,7 @@ val ForkStreamingServices: List<StreamingService> = listOf(
     StreamingService(
         key = "prime",
         displayName = "Prime Video",
-        tmdbProviderId = 9,
+        tmdbProviderId = "9|119",
         watchRegion = "US",
         logoRes = R.drawable.fork_logo_prime,
         pillBackground = Color(0xFF0799C6),
@@ -53,7 +53,7 @@ val ForkStreamingServices: List<StreamingService> = listOf(
     StreamingService(
         key = "apple",
         displayName = "Apple TV+",
-        tmdbProviderId = 350,
+        tmdbProviderId = "350",
         watchRegion = "US",
         logoRes = R.drawable.fork_logo_apple,
         pillBackground = Color.Black,
@@ -62,7 +62,7 @@ val ForkStreamingServices: List<StreamingService> = listOf(
     StreamingService(
         key = "max",
         displayName = "Max",
-        tmdbProviderId = 1899,
+        tmdbProviderId = "1899",
         watchRegion = "US",
         logoRes = R.drawable.fork_logo_max,
         pillBackground = Color(0xFF00002B),
@@ -71,7 +71,7 @@ val ForkStreamingServices: List<StreamingService> = listOf(
     StreamingService(
         key = "hulu",
         displayName = "Hulu",
-        tmdbProviderId = 15,
+        tmdbProviderId = "15",
         watchRegion = "US",
         logoRes = R.drawable.fork_logo_hulu,
         pillBackground = Color.Black,
@@ -80,7 +80,7 @@ val ForkStreamingServices: List<StreamingService> = listOf(
     StreamingService(
         key = "paramount",
         displayName = "Paramount+",
-        tmdbProviderId = 531,
+        tmdbProviderId = "531",
         watchRegion = "US",
         logoRes = R.drawable.fork_logo_paramount,
         pillBackground = Color(0xFF0064FF),
@@ -89,7 +89,7 @@ val ForkStreamingServices: List<StreamingService> = listOf(
     StreamingService(
         key = "peacock",
         displayName = "Peacock",
-        tmdbProviderId = 386,
+        tmdbProviderId = "386",
         watchRegion = "US",
         logoRes = R.drawable.fork_logo_peacock,
         pillBackground = Color.Black,
@@ -98,7 +98,7 @@ val ForkStreamingServices: List<StreamingService> = listOf(
     StreamingService(
         key = "iplayer",
         displayName = "BBC iPlayer",
-        tmdbProviderId = 38,
+        tmdbProviderId = "38",
         watchRegion = "GB",
         logoRes = R.drawable.fork_logo_iplayer,
         pillBackground = Color(0xFF1D0714),
