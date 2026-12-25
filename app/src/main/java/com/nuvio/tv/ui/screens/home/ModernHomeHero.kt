@@ -732,8 +732,11 @@ private fun HeroTitleContent(
     )
     val scaledTitleStyle = remember(headlineLarge, titleScale) {
         headlineLarge.copy(
-            fontSize = headlineLarge.fontSize * titleScale,
-            lineHeight = headlineLarge.lineHeight * titleScale
+            // fork beta.18: large serif hero title like Noah's reference
+            fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.Normal,
+            fontSize = headlineLarge.fontSize * titleScale * 1.4f,
+            lineHeight = headlineLarge.lineHeight * titleScale * 1.25f
         )
     }
     val scaledDescriptionStyle = remember(bodyMedium, descriptionScale) {
