@@ -81,14 +81,26 @@ object ThemeColors {
         backgroundCard = Color(0xFF241A1F)
     )
 
+    // Fork beta.16: the default palette is the redesign palette from Noah's
+    // proof-of-concept mockup (bg #07090f, surface #10141f, raised #171d2b,
+    // border #232b3d, accent #e50914 via primitives). Primary buttons stay
+    // near-white like the mockup's Play pill; red is the accent colour.
     val White = ThemeColorPalette(
         secondary = NuvioPrimitives.neutral100,
         secondaryVariant = NuvioPrimitives.neutral200,
         onSecondary = NuvioPrimitives.neutral925,
         onSecondaryVariant = NuvioPrimitives.neutral925,
         focusRing = NuvioPrimitives.white,
-        focusBackground = Color(0xFF303030),
-        backgroundCard = NuvioPrimitives.neutral850
+        focusBackground = Color(0xFF232B3D),
+        background = Color(0xFF07090F),
+        backgroundElevated = Color(0xFF10141F),
+        backgroundCard = Color(0xFF171D2B),
+        surface = Color(0xFF10141F),
+        surfaceVariant = Color(0xFF171D2B),
+        panel = Color(0xFF10141F),
+        field = Color(0xFF171D2B),
+        menu = Color(0xFF131926),
+        modal = Color(0xFF10141F)
     )
 
     fun getColorPalette(
