@@ -350,7 +350,28 @@ private fun PlaybackNavHost(
                 },
                 onNavigateToFolderDetail = { collectionId, folderId ->
                     navController.navigate(Screen.FolderDetail.createRoute(collectionId, folderId))
+                },
+                // Fork (Home A): streaming-service pill -> service page.
+                onNavigateToServicePage = { serviceKey ->
+                    navController.navigate(Screen.ServicePage.createRoute(serviceKey))
                 }
+            )
+        }
+
+        // Fork (Home A): full-screen streaming-service catalogue page.
+        composable(
+            route = Screen.ServicePage.route,
+            arguments = listOf(
+                navArgument("serviceKey") { type = NavType.StringType }
+            )
+        ) {
+            com.nuvio.tv.fork.ServicePageScreen(
+                onNavigateToDetail = { itemId, itemType, addonBaseUrl ->
+                    navController.navigate(
+                        Screen.Detail.createRoute(itemId, itemType, addonBaseUrl)
+                    )
+                },
+                onBack = { navController.popBackStack() }
             )
         }
 
