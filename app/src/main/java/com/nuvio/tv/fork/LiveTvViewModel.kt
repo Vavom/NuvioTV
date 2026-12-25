@@ -1,5 +1,6 @@
 package com.nuvio.tv.fork
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.nuvio.tv.core.network.NetworkResult
@@ -13,6 +14,7 @@ import com.nuvio.tv.domain.model.supportsExtra
 import com.nuvio.tv.domain.repository.AddonRepository
 import com.nuvio.tv.domain.repository.CatalogRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.ZoneId
@@ -55,12 +57,38 @@ data class ForkLiveItem(
     /** Clock label parsed verbatim from the add-on data (e.g. "19:45"), never invented. */
     val timeLabel: String?,
     val isUpcoming: Boolean,
-    val isEvent: Boolean
+    val isEvent: Boolean,
+    /** Score parsed from the add-on title/description (e.g. "2-1"). Null when the data has none. */
+    val homeScore: Int? = null,
+    val awayScore: Int? = null,
+    /**
+     * Match clock / period parsed verbatim from the add-on data
+     * (e.g. "67'", "Q3 04:12", "Set 2", "Lap 42/57", "HT"). Null when absent.
+     */
+    val periodLabel: String? = null
 ) {
     val eyebrow: String
         get() = listOfNotNull(category, catalogName.takeIf { it.isNotBlank() })
             .distinct()
             .joinToString(" · ")
+
+    /** "2 – 1" when a score was actually parsed, else null. Never fabricated. */
+    val scoreLabel: String?
+        get() = if (homeScore != null && awayScore != null) "$homeScore – $awayScore" else null
+
+    /** Catalogue/add-on source line used when no channel logo image is available. */
+    val sourceLabel: String
+        get() = listOf(catalogName, addonName)
+            .filter { it.isNotBlank() }
+            .distinct()
+            .joinToString(" · ")
+
+    /**
+     * Stable identity for favourite persistence: same channel/event reached
+     * through a different catalogue of the same add-on still matches.
+     */
+    val favouriteKey: String
+        get() = "$addonBaseUrl|$apiType|$id"
 }
 
 enum class ForkLivePhase {
@@ -84,8 +112,12 @@ data class LiveTvUiState(
     /** Non-fatal: some catalogues failed while others loaded. */
     val partialError: String? = null,
     /** Fatal for this load: every selected catalogue failed. */
-    val error: String? = null
+    val error: String? = null,
+    /** Persisted favourite channel/item keys (see [ForkLiveItem.favouriteKey]). */
+    val favouriteIds: Set<String> = emptySet()
 ) {
+    fun isFavourite(item: ForkLiveItem): Boolean = item.favouriteKey in favouriteIds
+
     val hero: ForkLiveItem?
         get() = liveNow.firstOrNull { it.backgroundUrl != null }
             ?: liveNow.firstOrNull()
@@ -98,14 +130,26 @@ data class LiveTvUiState(
     val filteredStartingSoon: List<ForkLiveItem>
         get() = startingSoon.filterCategory(selectedCategory)
 
+    /** Channels honour the selected pill too; favourites float to the front. */
+    val filteredChannels: List<ForkLiveItem>
+        get() = channels.filterCategory(selectedCategory)
+            .sortedByDescending { isFavourite(it) }
+
     private fun List<ForkLiveItem>.filterCategory(category: String): List<ForkLiveItem> =
         if (category == FORK_LIVE_ALL) this else filter { it.category == category }
 }
 
 const val FORK_LIVE_ALL = "All"
 
-/** Shown before/without data so the screen still reads as the redesign; replaced by real categories. */
-val ForkLiveDefaultCategories = listOf(FORK_LIVE_ALL, "Football", "F1 / Motorsport", "Tennis", "Basketball", "Cricket")
+/**
+ * The reference pill row (plus All). Always shown so the screen reads as the
+ * redesign even before/without data; categories derived from real add-on
+ * data that aren't in this set are appended after it. Selecting a pill with
+ * no matching data shows the honest empty states, never invented fixtures.
+ */
+val ForkLiveDefaultCategories = listOf(
+    FORK_LIVE_ALL, "Football", "NBA", "Tennis", "F1", "Boxing", "News", "Movies", "Kids"
+)
 
 /**
  * Fork (beta.16): sports-first Live TV data.
@@ -113,17 +157,33 @@ val ForkLiveDefaultCategories = listOf(FORK_LIVE_ALL, "Football", "F1 / Motorspo
  * There is no EPG/score feed in the app, so everything here comes from the
  * user's installed Stremio add-ons: catalogues of type `channel`, plus any
  * other catalogue whose name/id/type clearly says live sport/events.
- * Titles are parsed best-effort ("A vs B", clock times, ISO release times);
- * scores, fixtures and times are never fabricated — when the add-on gives
- * none, cards show the channel/catalogue name and description as-is.
+ * Titles are parsed best-effort ("A vs B", clock times, ISO release times,
+ * plus score/match-clock tokens like "2-1", "67'", "Q3", "Set 2" when the
+ * add-on itself published them); scores, fixtures and times are never
+ * fabricated — when the add-on gives none, cards show the
+ * channel/catalogue name and description as-is. Favourite channels persist
+ * in SharedPreferences (see toggleFavourite).
  */
 @HiltViewModel
 class LiveTvViewModel @Inject constructor(
     private val addonRepository: AddonRepository,
-    private val catalogRepository: CatalogRepository
+    private val catalogRepository: CatalogRepository,
+    @ApplicationContext context: Context
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(LiveTvUiState())
+    // Favourite channels persist in a tiny SharedPreferences string set —
+    // no schema/DataStore needed for a set of item keys.
+    private val favouritePrefs =
+        context.getSharedPreferences(FAVOURITE_PREFS_NAME, Context.MODE_PRIVATE)
+
+    private val _uiState = MutableStateFlow(
+        LiveTvUiState(
+            favouriteIds = favouritePrefs
+                .getStringSet(FAVOURITE_PREFS_KEY, emptySet())
+                .orEmpty()
+                .toSet()
+        )
+    )
     val uiState: StateFlow<LiveTvUiState> = _uiState.asStateFlow()
 
     private var loadGeneration = 0
@@ -149,6 +209,21 @@ class LiveTvViewModel @Inject constructor(
 
     fun selectCategory(category: String) {
         _uiState.update { it.copy(selectedCategory = category) }
+    }
+
+    /** Toggle + persist a favourite channel/item; UI state updates immediately. */
+    fun toggleFavourite(item: ForkLiveItem) {
+        _uiState.update { state ->
+            val updated = if (item.favouriteKey in state.favouriteIds) {
+                state.favouriteIds - item.favouriteKey
+            } else {
+                state.favouriteIds + item.favouriteKey
+            }
+            favouritePrefs.edit()
+                .putStringSet(FAVOURITE_PREFS_KEY, HashSet(updated))
+                .apply()
+            state.copy(favouriteIds = updated)
+        }
     }
 
     fun refresh() {
@@ -219,7 +294,7 @@ class LiveTvViewModel @Inject constructor(
             val liveNow = items.filter { it.isEvent && !it.isUpcoming }
             val startingSoon = items.filter { it.isEvent && it.isUpcoming }
             val channels = items.filter { !it.isEvent }
-            val categories = deriveCategories(liveNow + startingSoon)
+            val categories = deriveCategories(liveNow + startingSoon + channels)
 
             _uiState.update { current ->
                 current.copy(
@@ -285,8 +360,17 @@ class LiveTvViewModel @Inject constructor(
             ?: parseTimeLabel(description)
             ?: parseTimeLabel(releaseInfo)
             ?: releasedInstant()?.let { TIME_FORMAT.format(it.atZone(ZoneId.systemDefault())) }
-        val displayTitle = stripLeadingTimeTag(rawTitle)
-        val versus = parseVersus(displayTitle)
+        // Score/minute are parsed best-effort from what the add-on itself
+        // published; upcoming fixtures don't get a live score/clock.
+        val scorePeriod = parseScorePeriod(rawTitle, description, releaseInfo)
+        val cleanedTitle = cleanLiveTitle(stripLeadingTimeTag(rawTitle), scorePeriod)
+        val versus = parseVersus(cleanedTitle, scorePeriod)
+            ?: parseScoreVersus(cleanedTitle, scorePeriod)
+        val displayTitle = if (versus != null) {
+            "${versus.first} vs ${versus.second}"
+        } else {
+            cleanedTitle
+        }
         val catalogIsUpcoming = UPCOMING_HINT.containsMatchIn(spec.catalog.name) ||
             UPCOMING_HINT.containsMatchIn(spec.catalog.id)
         val releasedAt = releasedInstant()
@@ -317,7 +401,10 @@ class LiveTvViewModel @Inject constructor(
             ),
             timeLabel = timeLabel,
             isUpcoming = isUpcoming,
-            isEvent = versus != null || catalogIsEvent || isUpcoming
+            isEvent = versus != null || catalogIsEvent || isUpcoming,
+            homeScore = if (isUpcoming) null else scorePeriod.homeScore,
+            awayScore = if (isUpcoming) null else scorePeriod.awayScore,
+            periodLabel = if (isUpcoming) null else scorePeriod.periodLabel
         )
     }
 
@@ -403,16 +490,20 @@ class LiveTvViewModel @Inject constructor(
         return EVENT_HINT.containsMatchIn(haystack) || CHANNEL_HINT.containsMatchIn(haystack)
     }
 
-    private fun deriveCategories(events: List<ForkLiveItem>): List<String> {
-        val present = events.mapNotNull { it.category }
+    private fun deriveCategories(items: List<ForkLiveItem>): List<String> {
+        val present = items.mapNotNull { it.category }
         if (present.isEmpty()) return ForkLiveDefaultCategories
         val counts = present.groupingBy { it }.eachCount()
-        val ordered = counts.keys.sortedWith(
-            compareByDescending<String> { counts[it] ?: 0 }
-                .thenBy { categoryOrder(it) }
-                .thenBy { it }
-        )
-        return listOf(FORK_LIVE_ALL) + ordered.take(MAX_CATEGORY_PILLS - 1)
+        // Reference pills first (stable layout), then any other real
+        // categories the add-ons actually publish, busiest first.
+        val extras = counts.keys
+            .filter { it !in ForkLiveDefaultCategories }
+            .sortedWith(
+                compareBy<String> { categoryOrder(it) }
+                    .thenByDescending { counts[it] ?: 0 }
+                    .thenBy { it }
+            )
+        return (ForkLiveDefaultCategories + extras).take(MAX_CATEGORY_PILLS)
     }
 
     private fun List<Addon>.signature(): String =
@@ -425,7 +516,9 @@ class LiveTvViewModel @Inject constructor(
         const val MAX_CATALOG_FETCHES = 24
         const val MAX_GENRE_FETCHES = 8
         const val MAX_CONCURRENT_CATALOGS = 6
-        const val MAX_CATEGORY_PILLS = 10
+        const val MAX_CATEGORY_PILLS = 16
+        const val FAVOURITE_PREFS_NAME = "fork_live_tv"
+        const val FAVOURITE_PREFS_KEY = "favourite_channel_ids"
         const val CATALOG_TIMEOUT_MS = 20_000L
         const val UPCOMING_GRACE_SECONDS = 5 * 60L
         val TIME_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
@@ -443,7 +536,7 @@ private val EVENT_HINT = Regex(
     RegexOption.IGNORE_CASE
 )
 private val CHANNEL_HINT = Regex(
-    """\b(channels?|iptv|live\s?tv|epg|tv\s?guide)\b""",
+    """\b(channels?|iptv|live\s?tv|epg|tv\s?guide|news|kids|children|movies?|documentary|music)\b""",
     RegexOption.IGNORE_CASE
 )
 private val UPCOMING_HINT = Regex(
@@ -454,16 +547,62 @@ private val VERSUS = Regex("""\s+(?:vs\.?|versus|@)\s+""", RegexOption.IGNORE_CA
 private val CLOCK_TIME = Regex("""\b([01]?\d|2[0-3]):([0-5]\d)\b""")
 private val LEADING_TIME_TAG = Regex("""^\s*[\[(]?\s*([01]?\d|2[0-3]):([0-5]\d)\s*[\])]?\s*[-–—:]?\s+""")
 
-private fun parseVersus(title: String): Pair<String, String>? {
+private fun parseVersus(title: String, scorePeriod: ParsedScorePeriod): Pair<String, String>? {
     val match = VERSUS.find(title) ?: return null
-    val home = title.substring(0, match.range.first).trim(' ', '-', '–', '—', ':')
-    val away = title.substring(match.range.last + 1).trim()
+    var home = title.substring(0, match.range.first).trim(' ', '-', '–', '—', ':')
+    var away = title.substring(match.range.last + 1).trim()
+    // "Premier League: Arsenal vs Chelsea | Sky Sports" — keep the teams only;
+    // league/channel still show in the eyebrow/footer.
+    if (": " in home) home = home.substringAfterLast(": ").trim()
+    if (" | " in away) away = away.substringBefore(" | ").trim()
+    // "Arsenal 2 vs 1 Chelsea": the numbers are the parsed score, not the names.
+    home = stripTrailingScore(home, scorePeriod.homeScore)
+    away = stripLeadingScore(away, scorePeriod.awayScore)
     if (home.isEmpty() || away.isEmpty()) return null
     // Guard against prose ("Man vs Food" is a show, but on a live catalogue it
     // still reads fine as a two-sided card; only reject very long sides).
     if (home.length > 48 || away.length > 64) return null
     return home to away
 }
+
+/** "Arsenal 2-1 Chelsea" with no "vs": split on the parsed score itself. */
+private fun parseScoreVersus(title: String, scorePeriod: ParsedScorePeriod): Pair<String, String>? {
+    if (scorePeriod.homeScore == null || scorePeriod.awayScore == null) return null
+    val match = SCORE_VERSUS.find(title) ?: return null
+    val home = match.groupValues[1].trim(' ', '-', '–', '—', ':')
+    var away = match.groupValues[2].trim()
+    if (" | " in away) away = away.substringBefore(" | ").trim()
+    if (home.isEmpty() || away.isEmpty()) return null
+    if (home.last().isDigit() || away.first().isDigit()) return null
+    if (CLOCK_TIME.containsMatchIn(home) || CLOCK_TIME.containsMatchIn(away)) return null
+    if (home.contains("channel", ignoreCase = true)) return null
+    if (home.length > 48 || away.length > 64) return null
+    return home to away
+}
+
+private fun stripTrailingScore(side: String, score: Int?): String {
+    if (score == null) return side
+    val match = TRAILING_NUMBER.find(side) ?: return side
+    return if (match.groupValues[1].toIntOrNull() == score) {
+        side.substring(0, match.range.first).trim()
+    } else {
+        side
+    }
+}
+
+private fun stripLeadingScore(side: String, score: Int?): String {
+    if (score == null) return side
+    val match = LEADING_NUMBER.find(side) ?: return side
+    return if (match.groupValues[1].toIntOrNull() == score) {
+        side.substring(match.range.last + 1).trim()
+    } else {
+        side
+    }
+}
+
+private val TRAILING_NUMBER = Regex("""\s(\d{1,3})$""")
+private val LEADING_NUMBER = Regex("""^(\d{1,3})\s""")
+private val SCORE_VERSUS = Regex("""^(.{2,48}?)\s+\d{1,3}\s*[-–—]\s*\d{1,3}\s+(.{2,64})$""")
 
 private fun parseTimeLabel(text: String?): String? {
     if (text.isNullOrBlank()) return null
@@ -475,33 +614,213 @@ private fun parseTimeLabel(text: String?): String? {
 private fun stripLeadingTimeTag(title: String): String =
     LEADING_TIME_TAG.replace(title, "").trim().ifBlank { title }
 
+// ── Score / match-clock parsing (only what the add-on actually published) ────
+
+private data class ParsedScorePeriod(
+    val homeScore: Int? = null,
+    val awayScore: Int? = null,
+    val periodLabel: String? = null
+)
+
+private val SCORE_PREFIX_NOISE = listOf("season", "episode", "part", "volume", "chapter", "series")
+private val DASH_SCORE = Regex("""(?<!\d)(\d{1,3})\s*[-–—]\s*(\d{1,3})(?!\d)""")
+private val COLON_SCORE = Regex("""(?<!\d)(\d{1,3}):(\d{1,3})(?!\d)""")
+private val QUARTER = Regex("""\bQ([1-4])\b(?:\s*[-–·]?\s*(\d{1,2}:\d{2}))?""", RegexOption.IGNORE_CASE)
+private val SET_LABEL = Regex("""\bSet\s*(\d)\b""", RegexOption.IGNORE_CASE)
+private val LAP_LABEL = Regex("""\bLap\s*(\d{1,3})(?:\s*/\s*(\d{1,3}))?""", RegexOption.IGNORE_CASE)
+private val ROUND_LABEL = Regex("""\bRound\s*(\d{1,2})\b""", RegexOption.IGNORE_CASE)
+private val HOLE_LABEL = Regex("""\bHole\s*(\d{1,2})\b""", RegexOption.IGNORE_CASE)
+private val MINUTE_MARK = Regex("""(?<!\d)(\d{1,3})(?:\+(\d{1,2}))?\s*['’]""")
+private val MINUTE_WORD = Regex("""(?<!\d)(\d{1,3})\s*(?:min|mins|minute|minutes)\b""", RegexOption.IGNORE_CASE)
+private val HALF_LABEL = Regex("""\b(1st|2nd|first|second)\s+half\b""", RegexOption.IGNORE_CASE)
+private val HT_FT = Regex("""\b(HT|FT|ET)\b""")
+private val HALF_TIME = Regex("""\bhalf[-\s]?time\b""", RegexOption.IGNORE_CASE)
+private val FULL_TIME = Regex("""\bfull[-\s]?time\b""", RegexOption.IGNORE_CASE)
+
+/**
+ * Best-effort score + clock from title, then description, then releaseInfo.
+ * Guards: clock times ("19:45") are never a colon score, season/date ranges
+ * and formation chains ("4-2-3-1") are never a dash score, and a bare
+ * "90 min" only counts as a match minute when a score was also parsed
+ * (otherwise it's probably a runtime).
+ */
+private fun parseScorePeriod(
+    title: String,
+    description: String?,
+    releaseInfo: String?
+): ParsedScorePeriod {
+    val texts = listOfNotNull(title, description, releaseInfo)
+    var homeScore: Int? = null
+    var awayScore: Int? = null
+    for (text in texts) {
+        val score = findScore(text) ?: continue
+        homeScore = score.first
+        awayScore = score.second
+        break
+    }
+    var period: String? = null
+    for ((index, text) in texts.withIndex()) {
+        period = findPeriod(text, allowMinuteWord = index == 0 && homeScore != null)
+        if (period != null) break
+    }
+    return ParsedScorePeriod(homeScore, awayScore, period)
+}
+
+private fun findScore(text: String): Pair<Int, Int>? {
+    for (match in DASH_SCORE.findAll(text)) {
+        val home = match.groupValues[1].toIntOrNull() ?: continue
+        val away = match.groupValues[2].toIntOrNull() ?: continue
+        if (home > 200 || away > 200) continue
+        if (home == 24 && away == 7) continue // "24-7" news branding, not a score
+        // Formation/date chain ("4-2-3-1", "2025-26-01"): a dash either side
+        // means this pair is part of a longer sequence, not a score.
+        val before = text.getOrNull(match.range.first - 1)
+        val after = text.getOrNull(match.range.last + 1)
+        if (before == '-' || before == '–' || after == '-' || after == '–') continue
+        // "Season 2-1", "Episode 3-4": numbering, not a score.
+        val prefix = text.substring(0, match.range.first).trimEnd().lowercase(Locale.ROOT)
+        if (SCORE_PREFIX_NOISE.any { prefix.endsWith(it) }) continue
+        return home to away
+    }
+    for (match in COLON_SCORE.findAll(text)) {
+        val home = match.groupValues[1].toIntOrNull() ?: continue
+        val away = match.groupValues[2].toIntOrNull() ?: continue
+        if (home > 200 || away > 200) continue
+        // Anything that could be a clock time is a clock time ("98:92" can't
+        // be one, so basketball-style colon scores still parse).
+        if (home <= 23 && away <= 59) continue
+        if (text.getOrNull(match.range.last + 1) == ':') continue
+        return home to away
+    }
+    // "Arsenal 2 vs 1 Chelsea": score split around the versus.
+    VERSUS_SCORE.find(text)?.let { match ->
+        val home = match.groupValues[1].toIntOrNull() ?: return@let
+        val away = match.groupValues[2].toIntOrNull() ?: return@let
+        if (home <= 200 && away <= 200) return home to away
+    }
+    return null
+}
+
+private val VERSUS_SCORE = Regex("""(?<!\d)(\d{1,3})\s+(?:vs\.?|versus)\s+(\d{1,3})(?!\d)""", RegexOption.IGNORE_CASE)
+
+private fun findPeriod(text: String, allowMinuteWord: Boolean): String? {
+    QUARTER.find(text)?.let { match ->
+        val clock = match.groupValues[2].takeIf { it.isNotEmpty() }
+        return if (clock != null) "Q${match.groupValues[1]} $clock" else "Q${match.groupValues[1]}"
+    }
+    SET_LABEL.find(text)?.let { return "Set ${it.groupValues[1]}" }
+    LAP_LABEL.find(text)?.let { match ->
+        val total = match.groupValues[2].takeIf { it.isNotEmpty() }
+        return if (total != null) "Lap ${match.groupValues[1]}/$total" else "Lap ${match.groupValues[1]}"
+    }
+    ROUND_LABEL.find(text)?.let { return "Round ${it.groupValues[1]}" }
+    HOLE_LABEL.find(text)?.let { return "Hole ${it.groupValues[1]}" }
+    MINUTE_MARK.find(text)?.let { match ->
+        val minute = match.groupValues[1].toIntOrNull() ?: return@let
+        if (minute in 1..130) {
+            val stoppage = match.groupValues[2].takeIf { it.isNotEmpty() }
+            return if (stoppage != null) "$minute+$stoppage'" else "$minute'"
+        }
+    }
+    if (allowMinuteWord) {
+        MINUTE_WORD.find(text)?.let { match ->
+            val minute = match.groupValues[1].toIntOrNull() ?: return@let
+            if (minute in 1..130) return "$minute'"
+        }
+    }
+    HALF_LABEL.find(text)?.let { match ->
+        val which = when (match.groupValues[1].lowercase(Locale.ROOT)) {
+            "1st", "first" -> "1st"
+            else -> "2nd"
+        }
+        return "$which half"
+    }
+    if (HALF_TIME.containsMatchIn(text)) return "HT"
+    if (FULL_TIME.containsMatchIn(text)) return "FT"
+    HT_FT.find(text)?.let { return it.groupValues[1] }
+    return null
+}
+
+private val BRACKET_TAG = Regex("""[\[(]([^\])]{1,40})[\])]""")
+private val BRACKET_NOISE = Regex(
+    """(\d{1,3}\s*[-–—:]\s*\d{1,3}|\d{1,3}\s*['’]|\b(live|hd|fhd|uhd|4k|1080p|720p)\b)""",
+    RegexOption.IGNORE_CASE
+)
+private val TRAILING_SCORE = Regex("""\s*[-–—|·]?\s*\d{1,3}\s*[-–—]\s*\d{1,3}\s*$""")
+private val TRAILING_MINUTE = Regex("""\s*[-–—|·]?\s*\d{1,3}(?:\+\d{1,2})?\s*['’]\s*$""")
+private val TRAILING_PERIOD = Regex(
+    """\s*[-–—|·]?\s*(Q[1-4]|Set\s*\d|Lap\s*\d+(?:\s*/\s*\d+)?|Round\s*\d+|HT|FT)\s*$""",
+    RegexOption.IGNORE_CASE
+)
+
+/**
+ * Strip score/clock/quality tags the add-on baked into the title
+ * ("[LIVE] Arsenal vs Chelsea [2-1] 67'") so the hero/card title is clean;
+ * the parsed values are shown in their own pills instead. Only strips a
+ * trailing score/minute when one was actually parsed, so channel names
+ * like "Sky Sports 1" or "Channel 4-5" survive untouched.
+ */
+private fun cleanLiveTitle(title: String, scorePeriod: ParsedScorePeriod): String {
+    var cleaned = BRACKET_TAG.replace(title) { match ->
+        if (BRACKET_NOISE.containsMatchIn(match.groupValues[1])) "" else match.value
+    }
+    if (scorePeriod.homeScore != null) cleaned = TRAILING_SCORE.replace(cleaned, "")
+    if (scorePeriod.periodLabel?.contains('\'') == true) {
+        cleaned = TRAILING_MINUTE.replace(cleaned, "")
+    }
+    if (scorePeriod.periodLabel != null) cleaned = TRAILING_PERIOD.replace(cleaned, "")
+    cleaned = cleaned.replace(Regex("""\s{2,}"""), " ").trim(' ', '-', '–', '—', '|', '·', ':')
+    return cleaned.ifBlank { title }
+}
+
 private data class CategoryRule(val label: String, val keywords: List<String>)
 
-/** Order matters: American football before football, F1 before generic racing, etc. */
+/**
+ * Order matters: American football before football, F1 before generic
+ * motorsport, NBA before generic basketball, Boxing before MMA, Kids
+ * before Movies — so pill labels only claim what the data actually says
+ * (a EuroLeague game is "Basketball", not "NBA"; MotoGP is "Motorsport",
+ * not "F1").
+ */
 private val CATEGORY_RULES = listOf(
-    CategoryRule("NFL / American Football", listOf("nfl", "american football", "super bowl")),
+    CategoryRule("NFL", listOf("nfl", "american football", "super bowl")),
     CategoryRule("Football", listOf("football", "soccer", "premier league", "champions league", "europa league", "la liga", "serie a", "bundesliga", "ligue 1", "fa cup", "world cup")),
-    CategoryRule("F1 / Motorsport", listOf("formula 1", "formula one", "f1", "motogp", "motorsport", "grand prix", "nascar", "indycar", "rally", "racing")),
+    CategoryRule("F1", listOf("formula 1", "formula one", "f1", "grand prix")),
+    CategoryRule("Motorsport", listOf("motogp", "motorsport", "nascar", "indycar", "rally", "racing", "superbike")),
     CategoryRule("Tennis", listOf("tennis", "wimbledon", "atp", "wta", "roland garros", "us open tennis")),
-    CategoryRule("Basketball", listOf("basketball", "nba", "euroleague")),
+    CategoryRule("NBA", listOf("nba")),
+    CategoryRule("Basketball", listOf("basketball", "euroleague")),
     CategoryRule("Cricket", listOf("cricket", "ashes", "ipl", "test match")),
     CategoryRule("Rugby", listOf("rugby", "six nations", "premiership rugby")),
     CategoryRule("Golf", listOf("golf", "pga", "ryder cup", "the masters")),
-    CategoryRule("Boxing / MMA", listOf("boxing", "mma", "ufc", "fight night")),
+    CategoryRule("Boxing", listOf("boxing")),
+    CategoryRule("MMA", listOf("mma", "ufc", "fight night")),
     CategoryRule("Baseball", listOf("baseball", "mlb")),
     CategoryRule("Hockey", listOf("ice hockey", "nhl", "hockey")),
     CategoryRule("Darts", listOf("darts")),
     CategoryRule("Snooker", listOf("snooker")),
     CategoryRule("Cycling", listOf("cycling", "tour de france")),
-    CategoryRule("Athletics", listOf("athletics", "olympics", "olympic"))
+    CategoryRule("Athletics", listOf("athletics", "olympics", "olympic")),
+    CategoryRule("Volleyball", listOf("volleyball")),
+    CategoryRule("News", listOf("news", "cnn", "bbc news", "sky news", "al jazeera", "euronews", "bloomberg")),
+    CategoryRule("Kids", listOf("kids", "children", "cartoon", "cartoons", "cbeebies", "cbbc", "nickelodeon", "disney junior", "baby tv")),
+    CategoryRule("Movies", listOf("movies", "movie", "cinema", "films", "film", "sky cinema")),
+    CategoryRule("Documentary", listOf("documentary", "documentaries", "national geographic", "nat geo", "discovery", "history channel")),
+    CategoryRule("Music", listOf("music", "mtv", "vh1")),
+    CategoryRule("Comedy", listOf("comedy")),
+    CategoryRule("Drama", listOf("drama")),
+    CategoryRule("Entertainment", listOf("entertainment", "lifestyle", "reality", "food network", "travel channel"))
 )
 
 private fun categoryOrder(label: String): Int =
     CATEGORY_RULES.indexOfFirst { it.label == label }.takeIf { it >= 0 } ?: CATEGORY_RULES.size
 
+private fun String.matchesKeyword(keyword: String): Boolean =
+    Regex("""\b${Regex.escape(keyword)}\b""").containsMatchIn(this)
+
 private fun normaliseCategory(raw: String): String {
     val lower = raw.lowercase(Locale.ROOT)
-    CATEGORY_RULES.firstOrNull { rule -> rule.keywords.any { lower.contains(it) } }
+    CATEGORY_RULES.firstOrNull { rule -> rule.keywords.any { lower.matchesKeyword(it) } }
         ?.let { return it.label }
     return raw.trim().replaceFirstChar { it.titlecase(Locale.ROOT) }
 }
@@ -515,16 +834,14 @@ private fun deriveCategory(
     // Declared genres first (most authoritative), then catalogue name, then title.
     for (genre in genres) {
         val lower = genre.lowercase(Locale.ROOT)
-        CATEGORY_RULES.firstOrNull { rule -> rule.keywords.any { lower.contains(it) } }
+        CATEGORY_RULES.firstOrNull { rule -> rule.keywords.any { lower.matchesKeyword(it) } }
             ?.let { return it.label }
     }
     val haystacks = listOf(catalogName, title, description.orEmpty())
     for (haystack in haystacks) {
         val lower = haystack.lowercase(Locale.ROOT)
         CATEGORY_RULES.firstOrNull { rule ->
-            rule.keywords.any { keyword ->
-                Regex("""\b${Regex.escape(keyword)}\b""").containsMatchIn(lower)
-            }
+            rule.keywords.any { keyword -> lower.matchesKeyword(keyword) }
         }?.let { return it.label }
     }
     // A declared genre that isn't a known sport is still a real category.
