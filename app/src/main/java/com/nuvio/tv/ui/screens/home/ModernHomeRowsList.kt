@@ -95,6 +95,9 @@ internal fun ModernHomeRowsList(
     onRowItemFocusedInternal: (String, Int, Boolean) -> Unit,
     onNavigateToDetail: (String, String, String) -> Unit,
     onNavigateToFolderDetail: (String, String) -> Unit,
+    // Fork beta.23 scroll-down extras.
+    onOpenMoodCategory: (String) -> Unit = {},
+    onOpenCollection: (String) -> Unit = {},
     onLoadMoreCatalog: (String, String, String) -> Unit,
     onContinueWatchingClick: (ContinueWatchingItem) -> Unit,
     onContinueWatchingOptions: (ContinueWatchingItem) -> Unit,
@@ -281,6 +284,19 @@ internal fun ModernHomeRowsList(
     val lastRapidNavRowKeyRef = remember { arrayOfNulls<String>(1) }
     val rowFadeDistancePx = with(LocalDensity.current) { 160.dp.toPx() }
 
+    // Fork beta.23: mood tiles + dynamic collection banner slot in after
+    // New This Week (else after Continue Watching/Upcoming, else first).
+    val forkExtrasAfterIndex = remember(carouselRows) {
+        val keys = carouselRows.list.map { it.key }
+        when {
+            "fork_new_this_week" in keys -> keys.indexOf("fork_new_this_week")
+            MODERN_UPCOMING_ROW_KEY in keys -> keys.indexOf(MODERN_UPCOMING_ROW_KEY)
+            MODERN_CONTINUE_WATCHING_ROW_KEY in keys ->
+                keys.indexOf(MODERN_CONTINUE_WATCHING_ROW_KEY)
+            else -> 0
+        }
+    }
+
     CompositionLocalProvider(
         LocalBringIntoViewSpec provides verticalRowBringIntoViewSpec,
         LocalFastScrollActive provides isFastScrolling,
@@ -375,17 +391,15 @@ internal fun ModernHomeRowsList(
             contentPadding = PaddingValues(bottom = rowsViewportHeight),
             verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xl)
         ) {
-            itemsIndexed(
-                items = carouselRows.list,
-                key = { index, row -> "${row.key}_$index" },
-                contentType = { _, row ->
-                    when {
-                        row.key == MODERN_CONTINUE_WATCHING_ROW_KEY || row.key == MODERN_UPCOMING_ROW_KEY -> "modern_cw_row"
-                        row.items.list.firstOrNull()?.payload is ModernPayload.CollectionFolder -> "modern_collection_row"
-                        else -> "modern_catalog_row"
-                    }
+            carouselRows.list.forEachIndexed { rowIndex, row ->
+              item(
+                key = "${row.key}_$rowIndex",
+                contentType = when {
+                    row.key == MODERN_CONTINUE_WATCHING_ROW_KEY || row.key == MODERN_UPCOMING_ROW_KEY -> "modern_cw_row"
+                    row.items.list.firstOrNull()?.payload is ModernPayload.CollectionFolder -> "modern_collection_row"
+                    else -> "modern_catalog_row"
                 }
-            ) { _, row ->
+              ) {
                 val stableOnContinueWatchingOptions = remember(onContinueWatchingOptions) {
                     { item: ContinueWatchingItem -> onContinueWatchingOptions(item) }
                 }
@@ -512,6 +526,20 @@ internal fun ModernHomeRowsList(
                         }
                     )
                 }
+              }
+              if (rowIndex == forkExtrasAfterIndex) {
+                item(key = "fork_editorial", contentType = "fork_editorial") {
+                    com.nuvio.tv.fork.ForkEditorialCollections(
+                        onOpenCollection = onOpenCollection,
+                        onMoodClick = onOpenMoodCategory,
+                        onPickedClick = { picked ->
+                            onNavigateToDetail(
+                                "tmdb:${picked.tmdbId}", "movie", ""
+                            )
+                        }
+                    )
+                }
+              }
             }
         }
     }
