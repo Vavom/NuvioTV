@@ -78,12 +78,20 @@ fun ForkHeroActions(
                     .width(132.dp)
                     .height(44.dp)
             ) {
-                Box(
+                Row(
                     modifier = Modifier.matchParentSize(),
-                    contentAlignment = Alignment.Center
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
+                    Icon(
+                        imageVector = Icons.Default.Add,
+                        contentDescription = null,
+                        tint = Color(0xFFF4F6FB),
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
                     Text(
-                        text = "+  My List",
+                        text = "My List",
                         color = Color(0xFFF4F6FB),
                         fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold
