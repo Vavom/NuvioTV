@@ -396,6 +396,12 @@ private fun PlaybackNavHost(
                     when {
                         target == "all" ->
                             navController.navigate(Screen.Movies.route)
+                        target.startsWith("decade:") ->
+                            navController.navigate(
+                                Screen.MoviesTheme.createRoute(
+                                    "decade_" + target.removePrefix("decade:")
+                                )
+                            )
                         target.startsWith("genre:") ->
                             navController.navigate(
                                 Screen.MoviesTheme.createRoute(
