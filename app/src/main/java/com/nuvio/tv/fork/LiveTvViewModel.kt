@@ -54,9 +54,22 @@ data class ForkLiveItem(
     val catalogName: String,
     /** Derived sport/category label, e.g. "Football". Null when nothing in the data says. */
     val category: String?,
+    /** Derived league/competition label, e.g. "Premier League". Null when the data doesn't say. */
+    val league: String? = null,
     /** Clock label parsed verbatim from the add-on data (e.g. "19:45"), never invented. */
     val timeLabel: String?,
     val isUpcoming: Boolean,
+    /**
+     * Positive evidence the event has actually started (beta.20): a start
+     * time at/before now within a plausible window, a parsed match
+     * minute/period, an in-progress score, or an explicit live marker on
+     * the item itself. Category/catalogue wording alone never sets this —
+     * upcoming fixtures in a "Live Football" catalogue were showing as
+     * LIVE because everything not proven upcoming defaulted to live.
+     */
+    val isLive: Boolean = false,
+    /** Parsed start time (epoch millis) when the add-on data gives one. */
+    val startEpochMillis: Long? = null,
     val isEvent: Boolean,
     /** Score parsed from the add-on title/description (e.g. "2-1"). Null when the data has none. */
     val homeScore: Int? = null,
@@ -68,7 +81,7 @@ data class ForkLiveItem(
     val periodLabel: String? = null
 ) {
     val eyebrow: String
-        get() = listOfNotNull(category, catalogName.takeIf { it.isNotBlank() })
+        get() = listOfNotNull(league, category, catalogName.takeIf { it.isNotBlank() })
             .distinct()
             .joinToString(" · ")
 
@@ -104,8 +117,12 @@ data class LiveTvUiState(
     val isRefreshing: Boolean = false,
     val categories: List<String> = ForkLiveDefaultCategories,
     val selectedCategory: String = FORK_LIVE_ALL,
+    /** Selected league/competition within the sport; FORK_LIVE_ALL = no league filter. */
+    val selectedLeague: String = FORK_LIVE_ALL,
     val liveNow: List<ForkLiveItem> = emptyList(),
     val startingSoon: List<ForkLiveItem> = emptyList(),
+    /** Events with no positive live evidence and no future start time: never badged LIVE. */
+    val otherEvents: List<ForkLiveItem> = emptyList(),
     val channels: List<ForkLiveItem> = emptyList(),
     /** Add-on display names that contributed at least one item. */
     val sourceNames: List<String> = emptyList(),
@@ -118,25 +135,50 @@ data class LiveTvUiState(
 ) {
     fun isFavourite(item: ForkLiveItem): Boolean = item.favouriteKey in favouriteIds
 
+    /**
+     * Leagues that actually have items under the selected sport, in
+     * competition order (Premier League before FA Cup, etc.). Empty when
+     * the sport is All or no item carries league data — the pill row then
+     * doesn't render, rather than showing dead filters.
+     */
+    val leagues: List<String>
+        get() {
+            if (selectedCategory == FORK_LIVE_ALL) return emptyList()
+            val present = (liveNow + startingSoon + otherEvents + channels)
+                .filter { it.category == selectedCategory }
+                .mapNotNull { it.league }
+                .toSet()
+            return present.sortedWith(
+                compareBy<String> { leagueOrder(it) }.thenBy { it }
+            )
+        }
+
+    /** Hero honours sport + league filters, and only ever features a proven-live event or a channel. */
     val hero: ForkLiveItem?
-        get() = liveNow.firstOrNull { it.backgroundUrl != null }
-            ?: liveNow.firstOrNull()
-            ?: channels.firstOrNull { it.backgroundUrl != null }
-            ?: channels.firstOrNull()
+        get() = filteredLiveNow.firstOrNull { it.backgroundUrl != null }
+            ?: filteredLiveNow.firstOrNull()
+            ?: filteredChannels.firstOrNull { it.backgroundUrl != null }
+            ?: filteredChannels.firstOrNull()
 
     val filteredLiveNow: List<ForkLiveItem>
-        get() = liveNow.filterCategory(selectedCategory)
+        get() = liveNow.filterCategoryLeague()
 
     val filteredStartingSoon: List<ForkLiveItem>
-        get() = startingSoon.filterCategory(selectedCategory)
+        get() = startingSoon.filterCategoryLeague()
 
-    /** Channels honour the selected pill too; favourites float to the front. */
+    val filteredOtherEvents: List<ForkLiveItem>
+        get() = otherEvents.filterCategoryLeague()
+
+    /** Channels honour the selected pills too; favourites float to the front. */
     val filteredChannels: List<ForkLiveItem>
-        get() = channels.filterCategory(selectedCategory)
+        get() = channels.filterCategoryLeague()
             .sortedByDescending { isFavourite(it) }
 
-    private fun List<ForkLiveItem>.filterCategory(category: String): List<ForkLiveItem> =
-        if (category == FORK_LIVE_ALL) this else filter { it.category == category }
+    private fun List<ForkLiveItem>.filterCategoryLeague(): List<ForkLiveItem> =
+        filter { item ->
+            (selectedCategory == FORK_LIVE_ALL || item.category == selectedCategory) &&
+                (selectedLeague == FORK_LIVE_ALL || item.league == selectedLeague)
+        }
 }
 
 const val FORK_LIVE_ALL = "All"
@@ -208,7 +250,12 @@ class LiveTvViewModel @Inject constructor(
     }
 
     fun selectCategory(category: String) {
-        _uiState.update { it.copy(selectedCategory = category) }
+        // Changing sport resets the league filter.
+        _uiState.update { it.copy(selectedCategory = category, selectedLeague = FORK_LIVE_ALL) }
+    }
+
+    fun selectLeague(league: String) {
+        _uiState.update { it.copy(selectedLeague = league) }
     }
 
     /** Toggle + persist a favourite channel/item; UI state updates immediately. */
@@ -239,6 +286,7 @@ class LiveTvViewModel @Inject constructor(
                     isRefreshing = false,
                     liveNow = emptyList(),
                     startingSoon = emptyList(),
+                    otherEvents = emptyList(),
                     channels = emptyList(),
                     sourceNames = emptyList(),
                     partialError = null,
@@ -256,6 +304,7 @@ class LiveTvViewModel @Inject constructor(
                     isRefreshing = false,
                     liveNow = emptyList(),
                     startingSoon = emptyList(),
+                    otherEvents = emptyList(),
                     channels = emptyList(),
                     sourceNames = emptyList(),
                     partialError = null,
@@ -291,10 +340,15 @@ class LiveTvViewModel @Inject constructor(
                 .flatMap { it.items }
                 .distinctBy { "${it.apiType}:${it.id}" }
 
-            val liveNow = items.filter { it.isEvent && !it.isUpcoming }
+            // Only proven-started events are Live Now; future fixtures are
+            // Starting Soon; events with neither go to otherEvents and are
+            // never badged LIVE (beta.20 — upcoming games showed as live).
+            val liveNow = items.filter { it.isEvent && it.isLive }
             val startingSoon = items.filter { it.isEvent && it.isUpcoming }
+                .sortedBy { it.startEpochMillis ?: Long.MAX_VALUE }
+            val otherEvents = items.filter { it.isEvent && !it.isLive && !it.isUpcoming }
             val channels = items.filter { !it.isEvent }
-            val categories = deriveCategories(liveNow + startingSoon + channels)
+            val categories = deriveCategories(liveNow + startingSoon + otherEvents + channels)
 
             _uiState.update { current ->
                 current.copy(
@@ -303,8 +357,13 @@ class LiveTvViewModel @Inject constructor(
                     categories = categories,
                     selectedCategory = current.selectedCategory
                         .takeIf { it in categories } ?: FORK_LIVE_ALL,
+                    selectedLeague = current.selectedLeague
+                        .takeIf { league ->
+                            league == FORK_LIVE_ALL || items.any { it.league == league }
+                        } ?: FORK_LIVE_ALL,
                     liveNow = liveNow,
                     startingSoon = startingSoon,
+                    otherEvents = otherEvents,
                     channels = channels,
                     sourceNames = items.map { it.addonName }.distinct(),
                     partialError = when {
@@ -373,12 +432,51 @@ class LiveTvViewModel @Inject constructor(
         }
         val catalogIsUpcoming = UPCOMING_HINT.containsMatchIn(spec.catalog.name) ||
             UPCOMING_HINT.containsMatchIn(spec.catalog.id)
-        val releasedAt = releasedInstant()
-        val isUpcoming = catalogIsUpcoming ||
-            (releasedAt != null && releasedAt.isAfter(Instant.now().plusSeconds(UPCOMING_GRACE_SECONDS)))
         val catalogIsEvent = EVENT_HINT.containsMatchIn(spec.catalog.name) ||
             EVENT_HINT.containsMatchIn(spec.catalog.id) ||
             EVENT_HINT.containsMatchIn(spec.catalog.apiType)
+        val isEvent = versus != null || catalogIsEvent || catalogIsUpcoming
+        // ── Live vs upcoming (beta.20) ──────────────────────────────────
+        // Before: isUpcoming only when the catalogue name said so or the
+        // ISO `released` instant was future; everything else event-shaped
+        // defaulted into Live Now with a LIVE badge — so tonight's 20:00
+        // fixture in a "Live Football" catalogue showed as live at noon.
+        // Now: parse a start time from every field the add-on gives
+        // (ISO released, date+clock or bare clock in title/description/
+        // releaseInfo) and require positive evidence for LIVE.
+        val now = Instant.now()
+        val startAt = releasedInstant()
+            ?: parseStartInstant(rawTitle, description, releaseInfo, now)
+        val finished = scorePeriod.periodLabel == "FT"
+        val explicitLive = EXPLICIT_LIVE.containsMatchIn(rawTitle) ||
+            EXPLICIT_LIVE.containsMatchIn(description.orEmpty())
+        val inProgressEvidence = !finished && (
+            scorePeriod.periodLabel != null ||
+                (scorePeriod.homeScore != null && scorePeriod.awayScore != null)
+            )
+        val futureStart = startAt != null &&
+            startAt.isAfter(now.plusSeconds(UPCOMING_GRACE_SECONDS))
+        val startedRecently = startAt != null && !futureStart &&
+            startAt.isAfter(now.minusSeconds(STARTED_WINDOW_SECONDS))
+        // A future start time beats a "live" word in prose ("live coverage
+        // from 19:00"); only a running clock/score overrides it.
+        val isUpcoming = isEvent && !inProgressEvidence &&
+            (futureStart || (catalogIsUpcoming && !startedRecently && !explicitLive))
+        val isLive = isEvent && !isUpcoming && !finished &&
+            (inProgressEvidence || startedRecently || (explicitLive && !futureStart))
+        val category = spec.forcedCategory ?: deriveCategory(
+            genres = genres,
+            catalogName = spec.catalog.name,
+            title = displayTitle,
+            description = description
+        )
+        val league = deriveLeague(
+            genres = genres,
+            catalogName = spec.catalog.name,
+            title = rawTitle,
+            description = description,
+            releaseInfo = releaseInfo
+        )
         return ForkLiveItem(
             key = "${spec.addon.id}:${spec.catalog.apiType}:${spec.catalog.id}:$apiType:$id",
             id = id,
@@ -393,15 +491,13 @@ class LiveTvViewModel @Inject constructor(
             addonName = spec.addon.displayName,
             addonBaseUrl = spec.addon.baseUrl,
             catalogName = spec.catalog.name,
-            category = spec.forcedCategory ?: deriveCategory(
-                genres = genres,
-                catalogName = spec.catalog.name,
-                title = displayTitle,
-                description = description
-            ),
+            category = category,
+            league = league,
             timeLabel = timeLabel,
             isUpcoming = isUpcoming,
-            isEvent = versus != null || catalogIsEvent || isUpcoming,
+            isLive = isLive,
+            startEpochMillis = startAt?.toEpochMilli(),
+            isEvent = isEvent,
             homeScore = if (isUpcoming) null else scorePeriod.homeScore,
             awayScore = if (isUpcoming) null else scorePeriod.awayScore,
             periodLabel = if (isUpcoming) null else scorePeriod.periodLabel
@@ -520,7 +616,10 @@ class LiveTvViewModel @Inject constructor(
         const val FAVOURITE_PREFS_NAME = "fork_live_tv"
         const val FAVOURITE_PREFS_KEY = "favourite_channel_ids"
         const val CATALOG_TIMEOUT_MS = 20_000L
-        const val UPCOMING_GRACE_SECONDS = 5 * 60L
+        const val UPCOMING_GRACE_SECONDS = 2 * 60L
+        // A start time this far in the past still counts as "started"
+        // (longest events: cricket/golf days aside, 6h covers extra time).
+        const val STARTED_WINDOW_SECONDS = 6 * 60 * 60L
         val TIME_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
     }
 }
@@ -846,4 +945,181 @@ private fun deriveCategory(
     }
     // A declared genre that isn't a known sport is still a real category.
     return genres.firstOrNull { it.isNotBlank() }?.let { normaliseCategory(it) }
+}
+
+// ── Start-time parsing (beta.20 live-vs-upcoming) ───────────────────────────
+
+/**
+ * Explicit in-progress markers on the item itself. Deliberately narrow:
+ * a bare "live" in prose ("live coverage from 19:00") or in the catalogue
+ * name ("Live Football") is NOT evidence an event has started.
+ */
+private val EXPLICIT_LIVE = Regex(
+    """(\[\s*live\s*]|\(\s*live\s*\)|^\s*live\s*[:\-–—]|\blive now\b|\bin progress\b|\bcurrently playing\b|\bnow playing\b)""",
+    RegexOption.IGNORE_CASE
+)
+
+private val ISO_DATE = Regex("""\b(\d{4})-(\d{2})-(\d{2})\b""")
+private val DAY_MONTH = Regex(
+    """\b(\d{1,2})(?:st|nd|rd|th)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b""",
+    RegexOption.IGNORE_CASE
+)
+private val MONTH_DAY = Regex(
+    """\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+(\d{1,2})(?:st|nd|rd|th)?\b""",
+    RegexOption.IGNORE_CASE
+)
+private val MONTHS = listOf(
+    "jan", "feb", "mar", "apr", "may", "jun",
+    "jul", "aug", "sep", "oct", "nov", "dec"
+)
+
+/**
+ * Best-effort event start from title/description/releaseInfo: an explicit
+ * date (ISO, "26 Dec", "Dec 26", today/tomorrow) plus a clock time, or a
+ * bare clock time interpreted as today — rolled to tomorrow when it is
+ * more than 6h in the past (a 01:00 fixture listed at 20:00 is tonight's
+ * late game, not this morning's). Null when the data gives no time at
+ * all; callers must not assume live in that case.
+ */
+private fun parseStartInstant(
+    title: String,
+    description: String?,
+    releaseInfo: String?,
+    now: Instant
+): Instant? {
+    val zone = ZoneId.systemDefault()
+    val today = now.atZone(zone).toLocalDate()
+    for (text in listOfNotNull(title, description, releaseInfo)) {
+        val clock = CLOCK_TIME.find(text) ?: continue
+        val hour = clock.groupValues[1].toIntOrNull() ?: continue
+        val minute = clock.groupValues[2].toIntOrNull() ?: continue
+        val explicitDate = parseExplicitDate(text, today)
+        val date = explicitDate ?: today
+        var start = date.atTime(hour, minute).atZone(zone).toInstant()
+        if (explicitDate == null &&
+            start.isBefore(now.minusSeconds(6 * 60 * 60L))
+        ) {
+            start = date.plusDays(1).atTime(hour, minute).atZone(zone).toInstant()
+        }
+        return start
+    }
+    // Date with no clock: a future date is still an upcoming fixture.
+    for (text in listOfNotNull(title, description, releaseInfo)) {
+        val date = parseExplicitDate(text, today) ?: continue
+        if (date.isAfter(today)) {
+            return date.atStartOfDay(zone).toInstant()
+        }
+    }
+    return null
+}
+
+private fun parseExplicitDate(text: String, today: java.time.LocalDate): java.time.LocalDate? {
+    val lower = text.lowercase(Locale.ROOT)
+    if (Regex("""\btomorrow\b""").containsMatchIn(lower)) return today.plusDays(1)
+    ISO_DATE.find(text)?.let { match ->
+        return runCatching {
+            java.time.LocalDate.of(
+                match.groupValues[1].toInt(),
+                match.groupValues[2].toInt(),
+                match.groupValues[3].toInt()
+            )
+        }.getOrNull()
+    }
+    DAY_MONTH.find(text)?.let { match ->
+        return dateInSeason(
+            day = match.groupValues[1].toIntOrNull() ?: return@let,
+            month = MONTHS.indexOf(match.groupValues[2].lowercase(Locale.ROOT)) + 1,
+            today = today
+        )
+    }
+    MONTH_DAY.find(text)?.let { match ->
+        return dateInSeason(
+            day = match.groupValues[2].toIntOrNull() ?: return@let,
+            month = MONTHS.indexOf(match.groupValues[1].lowercase(Locale.ROOT)) + 1,
+            today = today
+        )
+    }
+    if (Regex("""\btoday\b""").containsMatchIn(lower)) return today
+    return null
+}
+
+/** Yearless date: this year, unless that lands >6 months ago (next season's fixture). */
+private fun dateInSeason(day: Int, month: Int, today: java.time.LocalDate): java.time.LocalDate? {
+    if (month !in 1..12) return null
+    val thisYear = runCatching { java.time.LocalDate.of(today.year, month, day) }
+        .getOrNull() ?: return null
+    return if (thisYear.isBefore(today.minusMonths(6))) {
+        thisYear.plusYears(1)
+    } else {
+        thisYear
+    }
+}
+
+// ── League/competition derivation (beta.20 league filter row) ───────────────
+
+private data class LeagueRule(val label: String, val keywords: List<String>)
+
+/**
+ * Competitions recognised in add-on data, in display order. Only leagues
+ * with actual items become pills — this list never renders dead filters.
+ * Longer/more specific names first where they overlap ("Champions League"
+ * before generic "League" style names, "EFL Championship" before "FA Cup"
+ * is unnecessary but "Scottish Premiership" must beat "Premiership").
+ */
+private val LEAGUE_RULES = listOf(
+    LeagueRule("IPL", listOf("ipl", "indian premier league")),
+    LeagueRule("Premier League", listOf("premier league", "epl")),
+    LeagueRule("Champions League", listOf("champions league", "ucl")),
+    LeagueRule("Europa League", listOf("europa league", "uel")),
+    LeagueRule("Conference League", listOf("conference league", "uecl")),
+    LeagueRule("La Liga", listOf("la liga", "laliga")),
+    LeagueRule("Serie A", listOf("serie a")),
+    LeagueRule("Bundesliga", listOf("bundesliga")),
+    LeagueRule("Ligue 1", listOf("ligue 1")),
+    LeagueRule("FA Cup", listOf("fa cup")),
+    LeagueRule("EFL Championship", listOf("efl championship")),
+    LeagueRule("Scottish Premiership", listOf("scottish premiership")),
+    LeagueRule("Eredivisie", listOf("eredivisie")),
+    LeagueRule("Primeira Liga", listOf("primeira liga")),
+    LeagueRule("MLS", listOf("mls", "major league soccer")),
+    LeagueRule("World Cup", listOf("world cup")),
+    LeagueRule("Euro 2028", listOf("euro 2028", "european championship")),
+    LeagueRule("NBA", listOf("nba")),
+    LeagueRule("EuroLeague", listOf("euroleague")),
+    LeagueRule("NFL", listOf("nfl")),
+    LeagueRule("MLB", listOf("mlb")),
+    LeagueRule("NHL", listOf("nhl")),
+    LeagueRule("Formula 1", listOf("formula 1", "formula one", "f1")),
+    LeagueRule("MotoGP", listOf("motogp")),
+    LeagueRule("ATP", listOf("atp")),
+    LeagueRule("WTA", listOf("wta")),
+    LeagueRule("Wimbledon", listOf("wimbledon")),
+    LeagueRule("Roland Garros", listOf("roland garros", "french open")),
+    LeagueRule("US Open", listOf("us open")),
+    LeagueRule("Australian Open", listOf("australian open")),
+    LeagueRule("UFC", listOf("ufc")),
+    LeagueRule("Six Nations", listOf("six nations")),
+    LeagueRule("PGA Tour", listOf("pga tour", "pga"))
+)
+
+internal fun leagueOrder(label: String): Int =
+    LEAGUE_RULES.indexOfFirst { it.label == label }
+        .takeIf { it >= 0 } ?: LEAGUE_RULES.size
+
+private fun deriveLeague(
+    genres: List<String>,
+    catalogName: String,
+    title: String,
+    description: String?,
+    releaseInfo: String?
+): String? {
+    // Declared genres first (most authoritative), then catalogue, then text.
+    val haystacks = genres + listOf(catalogName, title, description.orEmpty(), releaseInfo.orEmpty())
+    for (haystack in haystacks) {
+        val lower = haystack.lowercase(Locale.ROOT)
+        LEAGUE_RULES.firstOrNull { rule ->
+            rule.keywords.any { keyword -> lower.matchesKeyword(keyword) }
+        }?.let { return it.label }
+    }
+    return null
 }
