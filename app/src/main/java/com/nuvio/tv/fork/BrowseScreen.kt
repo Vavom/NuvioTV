@@ -358,10 +358,7 @@ fun BrowseScreen(
         Spacer(Modifier.height(16.dp))
 
         // Genre chips with icons.
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 48.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
+        ForkPillRail(fadeColor = ForkBg) {
             item(key = "all") {
                 BrowseChip(
                     label = "All",
@@ -381,10 +378,7 @@ fun BrowseScreen(
         }
         Spacer(Modifier.height(10.dp))
         // Curated theme categories (beta.21): Mind-Bending, Time Travel, …
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 48.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
+        ForkPillRail(fadeColor = ForkBg) {
             item(key = "all-themes") {
                 BrowseChip(
                     label = "All themes",
@@ -403,10 +397,7 @@ fun BrowseScreen(
             }
         }
         Spacer(Modifier.height(10.dp))
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 48.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
+        ForkPillRail(fadeColor = ForkBg) {
             items(ForkSort.entries, key = { it.name }) { sort ->
                 BrowseChip(
                     label = sort.label,
