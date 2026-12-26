@@ -374,6 +374,82 @@ private fun PlaybackNavHost(
                 // Fork (Home A): streaming-service pill -> service page.
                 onNavigateToServicePage = { serviceKey ->
                     navController.navigate(Screen.ServicePage.createRoute(serviceKey))
+                },
+                // Fork beta.23: live hero Watch Live -> same stream route
+                // as a Live TV card click.
+                onWatchLiveEvent = { item ->
+                    navController.navigate(
+                        Screen.Stream.createRoute(
+                            videoId = item.id,
+                            contentType = item.apiType,
+                            title = item.title,
+                            poster = item.posterUrl,
+                            backdrop = item.backgroundUrl,
+                            logo = item.logoUrl,
+                            genres = item.category,
+                            contentId = item.id,
+                            contentName = item.title
+                        )
+                    )
+                },
+                onOpenMoodCategory = { target ->
+                    when {
+                        target == "all" ->
+                            navController.navigate(Screen.Movies.route)
+                        target.startsWith("genre:") ->
+                            navController.navigate(
+                                Screen.MoviesTheme.createRoute(
+                                    "genre_" + target.removePrefix("genre:")
+                                )
+                            )
+                        else ->
+                            navController.navigate(
+                                Screen.MoviesTheme.createRoute(
+                                    target.removePrefix("cat:")
+                                )
+                            )
+                    }
+                },
+                onOpenCollection = { collectionId ->
+                    navController.navigate(
+                        Screen.CollectionBrowse.createRoute(collectionId)
+                    )
+                }
+            )
+        }
+
+        // Fork beta.23: mood tile / featured collection -> preset Movies.
+        composable(
+            route = Screen.MoviesTheme.route,
+            arguments = listOf(
+                navArgument("categoryId") { type = NavType.StringType }
+            )
+        ) { entry ->
+            com.nuvio.tv.fork.BrowseScreen(
+                mediaType = com.nuvio.tv.fork.ForkMediaType.MOVIE,
+                presetCategoryId = entry.arguments?.getString("categoryId"),
+                onBack = { navController.popBackStack() },
+                onNavigateToDetail = { itemId, itemType, addonBaseUrl ->
+                    navController.navigate(
+                        Screen.Detail.createRoute(itemId, itemType, addonBaseUrl)
+                    )
+                }
+            )
+        }
+        composable(
+            route = Screen.CollectionBrowse.route,
+            arguments = listOf(
+                navArgument("collectionId") { type = NavType.StringType }
+            )
+        ) { entry ->
+            com.nuvio.tv.fork.BrowseScreen(
+                mediaType = com.nuvio.tv.fork.ForkMediaType.MOVIE,
+                presetCollectionId = entry.arguments?.getString("collectionId"),
+                onBack = { navController.popBackStack() },
+                onNavigateToDetail = { itemId, itemType, addonBaseUrl ->
+                    navController.navigate(
+                        Screen.Detail.createRoute(itemId, itemType, addonBaseUrl)
+                    )
                 }
             )
         }
