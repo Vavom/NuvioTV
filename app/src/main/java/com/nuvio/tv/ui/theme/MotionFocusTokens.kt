@@ -98,9 +98,10 @@ object NuvioMotion {
 
     fun <T> slowTween(): TweenSpec<T> = tween(tokens.durations.slow, easing = tokens.easings.decelerate)
 
+    // Fork beta.21: slight overshoot so focus feels springy, still fast.
     fun <T> focusSpring(): SpringSpec<T> = spring(
-        dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = Spring.StiffnessMediumLow
+        dampingRatio = 0.68f,
+        stiffness = Spring.StiffnessMedium
     )
 }
 
