@@ -25,6 +25,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarToday
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Sort
@@ -57,7 +62,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 
-private enum class ForkFilter { GENRE, RATING, YEAR, SORT }
+private enum class ForkFilter { GENRE, THEME, RATING, YEAR, SORT }
 
 /**
  * Fork addition (Home A): full-screen page for one streaming service.
@@ -113,7 +118,7 @@ fun ServicePageScreen(
                     .padding(start = 48.dp, end = 48.dp, top = 28.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                ForkChip(label = "← Back", selected = false, onClick = onBack)
+                ForkChip(label = "Back", icon = Icons.Default.ArrowBack, selected = false, onClick = onBack)
                 Spacer(Modifier.width(20.dp))
                 Box(
                     modifier = Modifier
@@ -181,7 +186,8 @@ fun ServicePageScreen(
             ) {
                 ForkChip(
                     icon = Icons.Default.Category,
-                    label = "Genre: ${state.genreName(state.genreId) ?: "All"} ▾",
+                    trailingIcon = Icons.Default.ExpandMore,
+                    label = "Genre: ${state.genreName(state.genreId) ?: "All"}",
                     selected = openFilter == ForkFilter.GENRE || state.genreId != null,
                     selectedColor = service.brandColor,
                     onClick = {
@@ -189,8 +195,20 @@ fun ServicePageScreen(
                     }
                 )
                 ForkChip(
+                    icon = state.category?.let { forkCategoryIcon(it.iconKey) }
+                        ?: Icons.Default.AutoAwesome,
+                    trailingIcon = Icons.Default.ExpandMore,
+                    label = "Theme: ${state.category?.label ?: "All"}",
+                    selected = openFilter == ForkFilter.THEME || state.categoryId != null,
+                    selectedColor = service.brandColor,
+                    onClick = {
+                        openFilter = if (openFilter == ForkFilter.THEME) null else ForkFilter.THEME
+                    }
+                )
+                ForkChip(
                     icon = Icons.Default.Star,
-                    label = "Rating: ${state.minRating?.let { "$it+" } ?: "Any"} ▾",
+                    trailingIcon = Icons.Default.ExpandMore,
+                    label = "Rating: ${state.minRating?.let { "$it+" } ?: "Any"}",
                     selected = openFilter == ForkFilter.RATING || state.minRating != null,
                     selectedColor = service.brandColor,
                     onClick = {
@@ -199,7 +217,8 @@ fun ServicePageScreen(
                 )
                 ForkChip(
                     icon = Icons.Default.CalendarToday,
-                    label = "Year: ${state.decadeStart?.let { "${it}s" } ?: "All"} ▾",
+                    trailingIcon = Icons.Default.ExpandMore,
+                    label = "Year: ${state.decadeStart?.let { "${it}s" } ?: "All"}",
                     selected = openFilter == ForkFilter.YEAR || state.decadeStart != null,
                     selectedColor = service.brandColor,
                     onClick = {
@@ -208,7 +227,8 @@ fun ServicePageScreen(
                 )
                 ForkChip(
                     icon = Icons.Default.Sort,
-                    label = "Sort: ${state.sort.label} ▾",
+                    trailingIcon = Icons.Default.ExpandMore,
+                    label = "Sort: ${state.sort.label}",
                     selected = openFilter == ForkFilter.SORT,
                     selectedColor = service.brandColor,
                     onClick = {
@@ -222,6 +242,7 @@ fun ServicePageScreen(
                 ForkFilter.GENRE -> FilterOptionsRow {
                     item {
                         ForkChip(
+                            icon = Icons.Default.Apps,
                             label = "All genres",
                             selected = state.genreId == null,
                             selectedColor = service.brandColor,
@@ -238,9 +259,30 @@ fun ServicePageScreen(
                         )
                     }
                 }
+                ForkFilter.THEME -> FilterOptionsRow {
+                    item {
+                        ForkChip(
+                            icon = Icons.Default.AutoAwesome,
+                            label = "All themes",
+                            selected = state.categoryId == null,
+                            selectedColor = service.brandColor,
+                            onClick = { viewModel.setCategory(null); openFilter = null }
+                        )
+                    }
+                    items(state.categories, key = { it.id }) { category ->
+                        ForkChip(
+                            icon = forkCategoryIcon(category.iconKey),
+                            label = category.label,
+                            selected = state.categoryId == category.id,
+                            selectedColor = service.brandColor,
+                            onClick = { viewModel.setCategory(category.id); openFilter = null }
+                        )
+                    }
+                }
                 ForkFilter.RATING -> FilterOptionsRow {
                     items(listOf<Double?>(null, 6.0, 7.0, 7.5, 8.0)) { rating ->
                         ForkChip(
+                            icon = Icons.Default.Star,
                             label = rating?.let { "$it+" } ?: "Any rating",
                             selected = state.minRating == rating,
                             selectedColor = service.brandColor,
@@ -251,6 +293,7 @@ fun ServicePageScreen(
                 ForkFilter.YEAR -> FilterOptionsRow {
                     items(listOf<Int?>(null, 2020, 2010, 2000, 1990, 1980)) { decade ->
                         ForkChip(
+                            icon = Icons.Default.CalendarToday,
                             label = decade?.let { "${it}s" } ?: "All years",
                             selected = state.decadeStart == decade,
                             selectedColor = service.brandColor,
@@ -261,6 +304,7 @@ fun ServicePageScreen(
                 ForkFilter.SORT -> FilterOptionsRow {
                     items(ForkSort.entries) { sort ->
                         ForkChip(
+                            icon = forkSortIcon(sort),
                             label = sort.label,
                             selected = state.sort == sort,
                             selectedColor = service.brandColor,
@@ -275,12 +319,7 @@ fun ServicePageScreen(
             Box(modifier = Modifier.fillMaxSize()) {
                 when {
                     state.isLoading && state.items.isEmpty() -> {
-                        CircularProgressIndicator(
-                            color = Color.White,
-                            modifier = Modifier
-                                .align(Alignment.Center)
-                                .size(48.dp)
-                        )
+                        ForkPosterSkeletonGrid(minPosterWidthDp = 132)
                     }
                     state.error != null && state.items.isEmpty() -> {
                         Column(
@@ -299,6 +338,7 @@ fun ServicePageScreen(
                                 fontSize = 14.sp
                             )
                             ForkChip(
+                                icon = Icons.Default.Refresh,
                                 label = "Retry",
                                 selected = true,
                                 selectedColor = service.brandColor,
@@ -374,7 +414,8 @@ private fun ForkChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     selectedColor: Color = Color.White,
-    icon: androidx.compose.ui.graphics.vector.ImageVector? = null
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    trailingIcon: androidx.compose.ui.graphics.vector.ImageVector? = null
 ) {
     ForkFocusableBox(
         onClick = onClick,
@@ -402,6 +443,15 @@ private fun ForkChip(
                 fontSize = 14.sp,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
             )
+            if (trailingIcon != null) {
+                Spacer(Modifier.width(5.dp))
+                Icon(
+                    imageVector = trailingIcon,
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.85f),
+                    modifier = Modifier.size(16.dp)
+                )
+            }
         }
     }
 }
@@ -447,12 +497,21 @@ private fun ForkPosterCard(
                         .background(Color.Black.copy(alpha = 0.75f))
                         .padding(horizontal = 6.dp, vertical = 3.dp)
                 ) {
-                    Text(
-                        text = "★ ${"%.1f".format(rating)}",
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.Star,
+                            contentDescription = null,
+                            tint = Color(0xFFFFC107),
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Spacer(Modifier.width(3.dp))
+                        Text(
+                        text = "%.1f".format(rating),
                         color = Color(0xFFFFC107),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
-                    )
+                        )
+                    }
                 }
             }
         }
