@@ -262,4 +262,12 @@ sealed class Screen(val route: String) {
     // Fork beta.18: Movies / Series top-nav browse screens.
     data object Movies : Screen("fork_movies")
     data object Series : Screen("fork_series")
+
+    // Fork beta.23: home mood tile / featured collection -> preset Movies.
+    data object MoviesTheme : Screen("fork_movies_theme/{categoryId}") {
+        fun createRoute(categoryId: String): String = "fork_movies_theme/$categoryId"
+    }
+    data object CollectionBrowse : Screen("fork_collection/{collectionId}") {
+        fun createRoute(collectionId: String): String = "fork_collection/$collectionId"
+    }
 }
