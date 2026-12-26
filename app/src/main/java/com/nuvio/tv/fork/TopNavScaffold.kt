@@ -2,7 +2,10 @@ package com.nuvio.tv.fork
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -333,9 +336,27 @@ private fun ForkTopNavItem(
         label = "navTextColor"
     )
     val scale by animateFloatAsState(
-        targetValue = if (focused) 1.06f else 1f,
-        animationSpec = tween(150),
+        targetValue = if (focused) 1.07f else 1f,
+        animationSpec = spring(
+            dampingRatio = 0.62f,
+            stiffness = Spring.StiffnessMedium
+        ),
         label = "navScale"
+    )
+    // Underline grows/shrinks with a spring instead of snapping, so moving
+    // along the nav reads as the underline travelling with focus/selection.
+    val underlineWidth by animateDpAsState(
+        targetValue = if (selected || focused) 34.dp else 0.dp,
+        animationSpec = spring(
+            dampingRatio = 0.7f,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "navUnderlineWidth"
+    )
+    val underlineAnimatedColor by animateColorAsState(
+        targetValue = if (focused && !selected) Color.White else underlineColor,
+        animationSpec = tween(150),
+        label = "navUnderlineColor"
     )
     ForkFocusableBox(
         onClick = onClick,
@@ -374,11 +395,9 @@ private fun ForkTopNavItem(
             Box(
                 modifier = Modifier
                     .height(3.dp)
-                    .width(if (selected || focused) 30.dp else 0.dp)
+                    .width(underlineWidth)
                     .clip(RoundedCornerShape(2.dp))
-                    .background(
-                        if (focused && !selected) Color.White else underlineColor
-                    )
+                    .background(underlineAnimatedColor)
             )
         }
     }
