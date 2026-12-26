@@ -1,8 +1,13 @@
 package com.nuvio.tv.fork
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -42,12 +47,20 @@ fun ForkHeroActions(
                 .width(132.dp)
                 .height(44.dp)
         ) {
-            Box(
+            Row(
                 modifier = Modifier.matchParentSize(),
-                contentAlignment = Alignment.Center
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
             ) {
+                Icon(
+                    imageVector = Icons.Default.PlayArrow,
+                    contentDescription = null,
+                    tint = Color(0xFF07090F),
+                    modifier = Modifier.size(22.dp)
+                )
+                Spacer(Modifier.width(6.dp))
                 Text(
-                    text = "▶  Play",
+                    text = "Play",
                     color = Color(0xFF07090F),
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold
