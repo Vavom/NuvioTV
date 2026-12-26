@@ -77,7 +77,10 @@ fun HomeScreen(
     onNavigateToCatalogSeeAll: (String, String, String) -> Unit = { _, _, _ -> },
     onNavigateToFolderDetail: (String, String) -> Unit = { _, _ -> },
     // Fork (Home A): streaming-service pill -> service page.
-    onNavigateToServicePage: (String) -> Unit = {}
+    onNavigateToServicePage: (String) -> Unit = {},
+    onWatchLiveEvent: (com.nuvio.tv.fork.ForkLiveItem) -> Unit = {},
+    onOpenMoodCategory: (String) -> Unit = {},
+    onOpenCollection: (String) -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
@@ -395,7 +398,13 @@ fun HomeScreen(
                                 onNavigateToFolderDetail = onNavigateToFolderDetailStable,
                                 isCatalogItemWatched = isCatalogItemWatched,
                                 onCatalogItemLongPress = onCatalogItemLongPress,
-                                onNavigateToServicePage = onNavigateToServicePage
+                                onNavigateToServicePage = onNavigateToServicePage,
+        onWatchLiveEvent = onWatchLiveEvent,
+        onOpenMoodCategory = onOpenMoodCategory,
+        onOpenCollection = onOpenCollection,
+                                onWatchLiveEvent = onWatchLiveEvent,
+                                onOpenMoodCategory = onOpenMoodCategory,
+                                onOpenCollection = onOpenCollection
                             )
                         }
                     }
@@ -631,7 +640,10 @@ private fun ModernHomeRoute(
     onNavigateToFolderDetail: (String, String) -> Unit = { _, _ -> },
     isCatalogItemWatched: (MetaPreview) -> Boolean,
     onCatalogItemLongPress: (MetaPreview, String) -> Unit,
-    onNavigateToServicePage: (String) -> Unit = {}
+    onNavigateToServicePage: (String) -> Unit = {},
+    onWatchLiveEvent: (com.nuvio.tv.fork.ForkLiveItem) -> Unit = {},
+    onOpenMoodCategory: (String) -> Unit = {},
+    onOpenCollection: (String) -> Unit = {}
 ) {
     val focusState by viewModel.focusState.collectAsStateWithLifecycle()
     val scrollToTopTrigger by viewModel.scrollToTopTrigger.collectAsStateWithLifecycle()
@@ -774,6 +786,9 @@ private fun ModernHomeRoute(
             { catalogKey: String -> viewModel.requestLazyCatalogLoad(catalogKey) }
         },
         onNavigateToServicePage = onNavigateToServicePage,
+        onWatchLiveEvent = onWatchLiveEvent,
+        onOpenMoodCategory = onOpenMoodCategory,
+        onOpenCollection = onOpenCollection,
         onToggleHeroLibrary = remember(viewModel) {
             { item, addonBaseUrl -> viewModel.togglePosterLibrary(item, addonBaseUrl) }
         }
