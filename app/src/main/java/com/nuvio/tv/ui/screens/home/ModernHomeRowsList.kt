@@ -29,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onPlaced
@@ -98,6 +99,8 @@ internal fun ModernHomeRowsList(
     // Fork beta.23 scroll-down extras.
     onOpenMoodCategory: (String) -> Unit = {},
     onOpenCollection: (String) -> Unit = {},
+    onOpenService: (String) -> Unit = {},
+    onWatchLiveEvent: (com.nuvio.tv.fork.ForkLiveItem) -> Unit = {},
     onLoadMoreCatalog: (String, String, String) -> Unit,
     onContinueWatchingClick: (ContinueWatchingItem) -> Unit,
     onContinueWatchingOptions: (ContinueWatchingItem) -> Unit,
@@ -295,6 +298,20 @@ internal fun ModernHomeRowsList(
                 keys.indexOf(MODERN_CONTINUE_WATCHING_ROW_KEY)
             else -> 0
         }
+    }
+
+    // Beta.24: Picked For You signals from Continue Watching genres/titles.
+    val forkGenreSignals = remember(carouselRows) {
+        carouselRows.list
+            .firstOrNull { it.key == MODERN_CONTINUE_WATCHING_ROW_KEY }
+            ?.items?.list?.flatMap { it.heroPreview.genres.list }
+            .orEmpty()
+    }
+    val forkExcludeTitles = remember(carouselRows) {
+        carouselRows.list
+            .firstOrNull { it.key == MODERN_CONTINUE_WATCHING_ROW_KEY }
+            ?.items?.list?.map { it.title.lowercase().trim() }?.toSet()
+            .orEmpty()
     }
 
     CompositionLocalProvider(
@@ -532,6 +549,8 @@ internal fun ModernHomeRowsList(
                     com.nuvio.tv.fork.ForkEditorialCollections(
                         onOpenCollection = onOpenCollection,
                         onMoodClick = onOpenMoodCategory,
+                        genreSignals = forkGenreSignals,
+                        excludeTitles = forkExcludeTitles,
                         onPickedClick = { picked ->
                             onNavigateToDetail(
                                 "tmdb:${picked.tmdbId}", "movie", ""
@@ -540,6 +559,123 @@ internal fun ModernHomeRowsList(
                     )
                 }
               }
+              // Beta.24: varied grouping sections interspersed between
+              // catalogue rows so scrolling home feels designed, not a
+              // wall of identical lists.
+              val forkSection = when (rowIndex - forkExtrasAfterIndex) {
+                  2 -> "top10"
+                  4 -> "mood_tiles"
+                  6 -> "decades"
+                  8 -> "spotlight"
+                  10 -> "under2h"
+                  12 -> "genres"
+                  14 -> "live_strip"
+                  16 -> "gems"
+                  else -> null
+              }
+              if (forkSection != null) {
+                item(key = "fork_section_$forkSection", contentType = "fork_section") {
+                    when (forkSection) {
+                        "top10" -> com.nuvio.tv.fork.ForkTop10Row(
+                            onItemClick = { picked ->
+                                onNavigateToDetail("tmdb:${picked.tmdbId}", "movie", "")
+                            }
+                        )
+                        "mood_tiles" -> com.nuvio.tv.fork.ForkMoodTilesRow(
+                            onCategoryClick = { id ->
+                                onOpenMoodCategory("cat:$id")
+                            }
+                        )
+                        "decades" -> com.nuvio.tv.fork.ForkDecadeRail(
+                            onDecadeClick = { decade ->
+                                onOpenMoodCategory("decade:$decade")
+                            }
+                        )
+                        "spotlight" -> com.nuvio.tv.fork.ForkServiceSpotlight(
+                            onServiceClick = onOpenService,
+                            onItemClick = { picked ->
+                                onNavigateToDetail("tmdb:${picked.tmdbId}", "movie", "")
+                            }
+                        )
+                        "under2h" -> com.nuvio.tv.fork.ForkPosterGroupingRow(
+                            rowKey = "under2h",
+                            title = "Under 2 Hours",
+                            subtitle = "Great films, no time commitment",
+                            onItemClick = { picked ->
+                                onNavigateToDetail("tmdb:${picked.tmdbId}", "movie", "")
+                            }
+                        )
+                        "genres" -> com.nuvio.tv.fork.ForkGenreTiles(
+                            onGenreClick = { genreId ->
+                                onOpenMoodCategory("genre:$genreId")
+                            }
+                        )
+                        "live_strip" -> com.nuvio.tv.fork.ForkLiveStrip(
+                            onWatchLive = onWatchLiveEvent
+                        )
+                        else -> com.nuvio.tv.fork.ForkPosterGroupingRow(
+                            rowKey = "gems",
+                            title = "Hidden Gems",
+                            subtitle = "Loved by critics, missed by everyone else",
+                            onItemClick = { picked ->
+                                onNavigateToDetail("tmdb:${picked.tmdbId}", "movie", "")
+                            }
+                        )
+                    }
+                }
+              }
+            }
+            // Beta.24: guarantee the grouping sections appear even when
+            // there are few catalogue rows — append any not yet shown.
+            val forkTailDiff = carouselRows.list.size - forkExtrasAfterIndex
+            if (forkTailDiff <= 16) {
+                item(key = "fork_tail_sections", contentType = "fork_section") {
+                    Column(verticalArrangement = Arrangement.spacedBy(28.dp)) {
+                        if (forkTailDiff <= 2) com.nuvio.tv.fork.ForkTop10Row(
+                            onItemClick = { picked ->
+                                onNavigateToDetail("tmdb:${picked.tmdbId}", "movie", "")
+                            }
+                        )
+                        if (forkTailDiff <= 4) com.nuvio.tv.fork.ForkMoodTilesRow(
+                            onCategoryClick = { id -> onOpenMoodCategory("cat:$id") }
+                        )
+                        if (forkTailDiff <= 6) com.nuvio.tv.fork.ForkDecadeRail(
+                            onDecadeClick = { decade ->
+                                onOpenMoodCategory("decade:$decade")
+                            }
+                        )
+                        if (forkTailDiff <= 8) com.nuvio.tv.fork.ForkServiceSpotlight(
+                            onServiceClick = onOpenService,
+                            onItemClick = { picked ->
+                                onNavigateToDetail("tmdb:${picked.tmdbId}", "movie", "")
+                            }
+                        )
+                        if (forkTailDiff <= 10) com.nuvio.tv.fork.ForkPosterGroupingRow(
+                            rowKey = "under2h",
+                            title = "Under 2 Hours",
+                            subtitle = "Great films, no time commitment",
+                            onItemClick = { picked ->
+                                onNavigateToDetail("tmdb:${picked.tmdbId}", "movie", "")
+                            }
+                        )
+                        if (forkTailDiff <= 12) com.nuvio.tv.fork.ForkGenreTiles(
+                            onGenreClick = { genreId ->
+                                onOpenMoodCategory("genre:$genreId")
+                            }
+                        )
+                        if (forkTailDiff <= 14) com.nuvio.tv.fork.ForkLiveStrip(
+                            onWatchLive = onWatchLiveEvent
+                        )
+                        com.nuvio.tv.fork.ForkPosterGroupingRow(
+                            rowKey = "gems",
+                            title = "Hidden Gems",
+                            subtitle = "Loved by critics, missed by everyone else",
+                            onItemClick = { picked ->
+                                onNavigateToDetail("tmdb:${picked.tmdbId}", "movie", "")
+                            }
+                        )
+                    }
+                }
             }
         }
     }
