@@ -186,10 +186,14 @@ class ServicePageViewModel @Inject constructor(
         fetchPage(page = 1, append = false)
     }
 
+    private var relaxLevel = 0
+
     private fun fetchPage(page: Int, append: Boolean) {
         loadJob?.cancel()
         if (append) {
             _uiState.update { it.copy(isLoadingMore = true) }
+        } else {
+            relaxLevel = 0
         }
         val state = _uiState.value
         loadJob = viewModelScope.launch {
@@ -202,79 +206,101 @@ class ServicePageViewModel @Inject constructor(
                 }
                 val decade = state.decadeStart
                 val dateGte = decade?.let { "$it-01-01" }
-                // Cap at today so unreleased titles never surface, on any
-                // sort; a decade filter can only narrow it further.
-                // yyyy-MM-dd strings compare lexicographically.
                 val today = forkToday()
                 val todayStr = today.toString()
                 val dateLte = minOf(decade?.let { "${it + 9}-12-31" } ?: todayStr, todayStr)
                 val category = state.category
-                val voteCountGte = when {
+                val baseVoteFloor = when {
                     state.sort == ForkSort.TOP_RATED ->
                         maxOf(200, category?.voteFloor ?: 0)
-                    // Provider catalogues are smaller: cap the theme vote
-                    // floor so Netflix + Heist doesn't empty out.
                     category != null -> minOf(category.voteFloor, 50)
                     state.minRating != null -> 100
                     else -> null
                 }
-                val withGenres = listOfNotNull(
+                val keywords = category?.keywordsFor(state.mediaType)
+                val genreAnd = listOfNotNull(
                     state.genreId?.toString(),
                     category?.genresFor(state.mediaType)
-                ).joinToString(",").ifBlank { null }
-                val response = if (state.mediaType == ForkMediaType.MOVIE) {
-                    tmdbApi.discoverMovies(
-                        apiKey = BuildConfig.TMDB_API_KEY,
-                        language = "en-US",
-                        page = page,
-                        sortBy = state.sort.movieSortBy,
-                        voteCountGte = voteCountGte,
-                        withGenres = withGenres,
-                        withKeywords = category?.keywordsFor(state.mediaType),
-                        releaseDateGte = dateGte,
-                        releaseDateLte = dateLte,
-                        voteAverageGte = state.minRating,
-                        watchRegion = service.watchRegion,
-                        withWatchProviders = service.tmdbProviderId,
-                        withWatchMonetizationTypes = "flatrate|free|ads"
-                    )
-                } else {
-                    tmdbApi.discoverTv(
-                        apiKey = BuildConfig.TMDB_API_KEY,
-                        language = "en-US",
-                        page = page,
-                        sortBy = state.sort.tvSortBy,
-                        voteCountGte = voteCountGte,
-                        withGenres = withGenres,
-                        withKeywords = category?.keywordsFor(state.mediaType),
-                        withType = category?.tvType,
-                        firstAirDateGte = dateGte,
-                        firstAirDateLte = dateLte,
-                        voteAverageGte = state.minRating,
-                        watchRegion = service.watchRegion,
-                        withWatchProviders = service.tmdbProviderId,
-                        withWatchMonetizationTypes = "flatrate|free|ads"
-                    )
-                }
-                if (!response.isSuccessful) {
-                    throw IllegalStateException("TMDB returned ${response.code()}")
-                }
-                val body = response.body()
-                val newItems = body?.results.orEmpty()
-                    .filter { result ->
-                        forkIsReleasedOrUnknown(
-                            result.releaseDate ?: result.firstAirDate, today
+                ).distinct().joinToString(",").ifBlank { null }
+                // Beta.24 relax chain: never show an empty theme when the
+                // provider catalogue has matching titles.
+                data class Attempt(
+                    val voteFloor: Int?, val keywords: String?,
+                    val genres: String?, val minRating: Double?,
+                    val monetization: String?
+                )
+                val attempts = listOf(
+                    Attempt(baseVoteFloor, keywords, genreAnd,
+                        state.minRating, "flatrate|free|ads"),
+                    Attempt(null, keywords, genreAnd, null, "flatrate|free|ads"),
+                    Attempt(null, keywords, null, null, "flatrate|free|ads"),
+                    Attempt(null, null, genreAnd, null, "flatrate|free|ads"),
+                    Attempt(null, null, null, null, null)
+                ).distinct()
+                var body: com.nuvio.tv.data.remote.api.TmdbDiscoverResponse? = null
+                var newItems: List<ForkCatalogItem> = emptyList()
+                val startLevel = if (append) relaxLevel else 0
+                for (level in startLevel until attempts.size) {
+                    val a = attempts[level]
+                    val response = if (state.mediaType == ForkMediaType.MOVIE) {
+                        tmdbApi.discoverMovies(
+                            apiKey = BuildConfig.TMDB_API_KEY,
+                            language = "en-US",
+                            page = page,
+                            sortBy = state.sort.movieSortBy,
+                            voteCountGte = a.voteFloor,
+                            withGenres = a.genres,
+                            withKeywords = a.keywords,
+                            releaseDateGte = dateGte,
+                            releaseDateLte = dateLte,
+                            voteAverageGte = a.minRating,
+                            watchRegion = service.watchRegion,
+                            withWatchProviders = service.tmdbProviderId,
+                            withWatchMonetizationTypes = a.monetization
+                        )
+                    } else {
+                        tmdbApi.discoverTv(
+                            apiKey = BuildConfig.TMDB_API_KEY,
+                            language = "en-US",
+                            page = page,
+                            sortBy = state.sort.tvSortBy,
+                            voteCountGte = a.voteFloor,
+                            withGenres = a.genres,
+                            withKeywords = a.keywords,
+                            withType = category?.tvType,
+                            firstAirDateGte = dateGte,
+                            firstAirDateLte = dateLte,
+                            voteAverageGte = a.minRating,
+                            watchRegion = service.watchRegion,
+                            withWatchProviders = service.tmdbProviderId,
+                            withWatchMonetizationTypes = a.monetization
                         )
                     }
-                    .map { result ->
-                    ForkCatalogItem(
-                        tmdbId = result.id,
-                        title = result.title ?: result.name ?: "Untitled",
-                        posterUrl = result.posterPath?.let { "https://image.tmdb.org/t/p/w500$it" },
-                        year = (result.releaseDate ?: result.firstAirDate)?.take(4),
-                        rating = result.voteAverage?.takeIf { it > 0 },
-                        genreIds = result.genreIds.orEmpty()
-                    )
+                    if (!response.isSuccessful) {
+                        throw IllegalStateException("TMDB returned ${response.code()}")
+                    }
+                    body = response.body()
+                    newItems = body?.results.orEmpty()
+                        .filter { result ->
+                            forkIsReleasedOrUnknown(
+                                result.releaseDate ?: result.firstAirDate, today
+                            )
+                        }
+                        .map { result ->
+                            ForkCatalogItem(
+                                tmdbId = result.id,
+                                title = result.title ?: result.name ?: "Untitled",
+                                posterUrl = result.posterPath?.let {
+                                    "https://image.tmdb.org/t/p/w500$it"
+                                },
+                                year = (result.releaseDate
+                                    ?: result.firstAirDate)?.take(4),
+                                rating = result.voteAverage?.takeIf { it > 0 },
+                                genreIds = result.genreIds.orEmpty()
+                            )
+                        }
+                    relaxLevel = level
+                    if (newItems.isNotEmpty() || append) break
                 }
                 _uiState.update { current ->
                     // Ignore stale responses if filters changed mid-flight.
