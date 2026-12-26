@@ -121,6 +121,7 @@ data class BrowseUiState(
     val mediaType: ForkMediaType = ForkMediaType.MOVIE,
     val genreId: Int? = null,
     val categoryId: String? = null,
+    val collectionId: String? = null,
     val sort: ForkSort = ForkSort.POPULAR,
     val items: List<ForkCatalogItem> = emptyList(),
     val page: Int = 0,
@@ -158,6 +159,28 @@ class BrowseViewModel @Inject constructor(
         _uiState.update {
             it.copy(
                 mediaType = mediaType, genreId = null, categoryId = null,
+                collectionId = null,
+                isLoading = true, error = null
+            )
+        }
+        fetchPage(page = 1, append = false)
+    }
+
+    // Beta.23: home mood tile / featured collection opens Movies preset
+    // to that theme/collection.
+    fun applyPreset(categoryId: String?, collectionId: String?) {
+        val collection = forkCollectionById(collectionId)
+        typeSet = true
+        _uiState.update {
+            it.copy(
+                mediaType = ForkMediaType.MOVIE,
+                genreId = collection?.genreId
+                    ?: categoryId?.removePrefix("genre_")?.toIntOrNull()
+                        ?.takeIf { categoryId.startsWith("genre_") },
+                categoryId = collection?.categoryId
+                    ?: categoryId?.takeUnless { it.startsWith("genre_") },
+                collectionId = collectionId,
+                sort = collection?.sort ?: ForkSort.POPULAR,
                 isLoading = true, error = null
             )
         }
@@ -207,7 +230,9 @@ class BrowseViewModel @Inject constructor(
                     )
                 }
                 val category = state.category
+                val collection = forkCollectionById(state.collectionId)
                 val voteCountGte = when {
+                    collection != null -> maxOf(collection.voteFloor, category?.voteFloor ?: 0)
                     state.sort == ForkSort.TOP_RATED ->
                         maxOf(200, category?.voteFloor ?: 0)
                     category != null -> category.voteFloor
@@ -231,7 +256,9 @@ class BrowseViewModel @Inject constructor(
                         voteCountGte = voteCountGte,
                         withGenres = withGenres,
                         releaseDateLte = todayStr,
-                        withKeywords = category?.keywordsFor(state.mediaType)
+                        voteAverageGte = collection?.minRating,
+                        withKeywords = category?.keywordsFor(state.mediaType),
+                        withRuntimeLte = collection?.maxRuntimeMinutes
                     )
                 } else {
                     tmdbApi.discoverTv(
@@ -271,6 +298,7 @@ class BrowseViewModel @Inject constructor(
                 _uiState.update { current ->
                     if (current.genreId != state.genreId ||
                         current.categoryId != state.categoryId ||
+                        current.collectionId != state.collectionId ||
                         current.sort != state.sort
                     ) {
                         current
@@ -314,9 +342,21 @@ private val ForkAccent = Color(0xFFE50914)
 fun BrowseScreen(
     mediaType: ForkMediaType,
     onNavigateToDetail: (String, String, String) -> Unit,
+    presetCategoryId: String? = null,
+    presetCollectionId: String? = null,
+    onBack: (() -> Unit)? = null,
     viewModel: BrowseViewModel = hiltViewModel()
 ) {
-    LaunchedEffect(mediaType) { viewModel.ensureType(mediaType) }
+    LaunchedEffect(mediaType, presetCategoryId, presetCollectionId) {
+        if (presetCategoryId != null || presetCollectionId != null) {
+            viewModel.applyPreset(presetCategoryId, presetCollectionId)
+        } else {
+            viewModel.ensureType(mediaType)
+        }
+    }
+    if (onBack != null) {
+        androidx.activity.compose.BackHandler { onBack() }
+    }
     val state by viewModel.uiState.collectAsState()
     val isMovie = state.mediaType == ForkMediaType.MOVIE
     val gridState = rememberLazyGridState()
@@ -349,7 +389,9 @@ fun BrowseScreen(
             )
             Spacer(Modifier.width(12.dp))
             Text(
-                text = if (isMovie) "Movies" else "Series",
+                text = forkCollectionById(state.collectionId)?.title
+                    ?: state.category?.label?.takeIf { presetCategoryId != null }
+                    ?: (if (isMovie) "Movies" else "Series"),
                 color = ForkText,
                 fontSize = 30.sp,
                 fontWeight = FontWeight.ExtraBold
