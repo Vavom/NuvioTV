@@ -161,6 +161,10 @@ class BrowseViewModel @Inject constructor(
                 }
                 val voteCountGte =
                     if (state.sort == ForkSort.TOP_RATED) 200 else null
+                // Released titles only, on every sort: without this cap the
+                // Newest sort leads with upcoming, unreleased titles.
+                val today = forkToday()
+                val todayStr = today.toString()
                 val response = if (state.mediaType == ForkMediaType.MOVIE) {
                     tmdbApi.discoverMovies(
                         apiKey = BuildConfig.TMDB_API_KEY,
@@ -168,7 +172,8 @@ class BrowseViewModel @Inject constructor(
                         page = page,
                         sortBy = state.sort.movieSortBy,
                         voteCountGte = voteCountGte,
-                        withGenres = state.genreId?.toString()
+                        withGenres = state.genreId?.toString(),
+                        releaseDateLte = todayStr
                     )
                 } else {
                     tmdbApi.discoverTv(
@@ -177,14 +182,21 @@ class BrowseViewModel @Inject constructor(
                         page = page,
                         sortBy = state.sort.tvSortBy,
                         voteCountGte = voteCountGte,
-                        withGenres = state.genreId?.toString()
+                        withGenres = state.genreId?.toString(),
+                        firstAirDateLte = todayStr
                     )
                 }
                 if (!response.isSuccessful) {
                     throw IllegalStateException("TMDB returned ${response.code()}")
                 }
                 val body = response.body()
-                val newItems = body?.results.orEmpty().map { result ->
+                val newItems = body?.results.orEmpty()
+                    .filter { result ->
+                        forkIsReleasedOrUnknown(
+                            result.releaseDate ?: result.firstAirDate, today
+                        )
+                    }
+                    .map { result ->
                     ForkCatalogItem(
                         tmdbId = result.id,
                         title = result.title ?: result.name ?: "Untitled",
