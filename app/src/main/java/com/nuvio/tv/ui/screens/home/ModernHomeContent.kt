@@ -1259,6 +1259,8 @@ fun ModernHomeContent(
                 onNavigateToFolderDetail = onNavigateToFolderDetail,
                 onOpenMoodCategory = onOpenMoodCategory,
                 onOpenCollection = onOpenCollection,
+                onOpenService = onNavigateToServicePage,
+                onWatchLiveEvent = onWatchLiveEvent,
                 onLoadMoreCatalog = onLoadMoreCatalog,
                 onContinueWatchingClick = onContinueWatchingClick,
                 onContinueWatchingOptions = onContinueWatchingOptionsLambda,
