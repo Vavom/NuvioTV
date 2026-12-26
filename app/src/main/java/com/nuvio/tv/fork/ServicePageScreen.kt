@@ -79,10 +79,31 @@ fun ServicePageScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val service = state.service
     var openFilter by remember { mutableStateOf<ForkFilter?>(null) }
+    // Beta.22: Back closes an open filter option row first (back to the
+    // filter bar) instead of leaving the screen; focus returns to the
+    // filter chip that opened it.
+    val filterFocusRequesters = remember {
+        ForkFilter.entries.associateWith { FocusRequester() }
+    }
+    var restoreFilterFocus by remember { mutableStateOf<ForkFilter?>(null) }
+    fun closeFilter() {
+        restoreFilterFocus = openFilter
+        openFilter = null
+    }
+    LaunchedEffect(openFilter, restoreFilterFocus) {
+        val target = restoreFilterFocus
+        if (openFilter == null && target != null) {
+            kotlinx.coroutines.delay(60)
+            runCatching { filterFocusRequesters[target]?.requestFocus() }
+            restoreFilterFocus = null
+        }
+    }
     val gridState = rememberLazyGridState()
     val toggleFocusRequester = remember { FocusRequester() }
 
-    BackHandler { onBack() }
+    BackHandler {
+        if (openFilter != null) closeFilter() else onBack()
+    }
 
     LaunchedEffect(Unit) {
         runCatching { toggleFocusRequester.requestFocus() }
@@ -176,65 +197,77 @@ fun ServicePageScreen(
                 }
             }
 
-            // ── Top filter bar ──────────────────────────────────────────
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 48.dp, end = 48.dp, top = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically
+            // ── Top filter bar (beta.22: single-row fading pill rail) ──
+            ForkPillRail(
+                modifier = Modifier.padding(top = 20.dp),
+                spacing = 10.dp
             ) {
-                ForkChip(
-                    icon = Icons.Default.Category,
-                    trailingIcon = Icons.Default.ExpandMore,
-                    label = "Genre: ${state.genreName(state.genreId) ?: "All"}",
-                    selected = openFilter == ForkFilter.GENRE || state.genreId != null,
-                    selectedColor = service.brandColor,
-                    onClick = {
-                        openFilter = if (openFilter == ForkFilter.GENRE) null else ForkFilter.GENRE
-                    }
-                )
-                ForkChip(
-                    icon = state.category?.let { forkCategoryIcon(it.iconKey) }
-                        ?: Icons.Default.AutoAwesome,
-                    trailingIcon = Icons.Default.ExpandMore,
-                    label = "Theme: ${state.category?.label ?: "All"}",
-                    selected = openFilter == ForkFilter.THEME || state.categoryId != null,
-                    selectedColor = service.brandColor,
-                    onClick = {
-                        openFilter = if (openFilter == ForkFilter.THEME) null else ForkFilter.THEME
-                    }
-                )
-                ForkChip(
-                    icon = Icons.Default.Star,
-                    trailingIcon = Icons.Default.ExpandMore,
-                    label = "Rating: ${state.minRating?.let { "$it+" } ?: "Any"}",
-                    selected = openFilter == ForkFilter.RATING || state.minRating != null,
-                    selectedColor = service.brandColor,
-                    onClick = {
-                        openFilter = if (openFilter == ForkFilter.RATING) null else ForkFilter.RATING
-                    }
-                )
-                ForkChip(
-                    icon = Icons.Default.CalendarToday,
-                    trailingIcon = Icons.Default.ExpandMore,
-                    label = "Year: ${state.decadeStart?.let { "${it}s" } ?: "All"}",
-                    selected = openFilter == ForkFilter.YEAR || state.decadeStart != null,
-                    selectedColor = service.brandColor,
-                    onClick = {
-                        openFilter = if (openFilter == ForkFilter.YEAR) null else ForkFilter.YEAR
-                    }
-                )
-                ForkChip(
-                    icon = Icons.Default.Sort,
-                    trailingIcon = Icons.Default.ExpandMore,
-                    label = "Sort: ${state.sort.label}",
-                    selected = openFilter == ForkFilter.SORT,
-                    selectedColor = service.brandColor,
-                    onClick = {
-                        openFilter = if (openFilter == ForkFilter.SORT) null else ForkFilter.SORT
-                    }
-                )
+                item {
+                    ForkChip(
+                        icon = Icons.Default.Category,
+                        trailingIcon = Icons.Default.ExpandMore,
+                        label = "Genre: ${state.genreName(state.genreId) ?: "All"}",
+                        selected = openFilter == ForkFilter.GENRE || state.genreId != null,
+                        selectedColor = service.brandColor,
+                        modifier = Modifier.focusRequester(filterFocusRequesters.getValue(ForkFilter.GENRE)),
+                        onClick = {
+                            openFilter = if (openFilter == ForkFilter.GENRE) null else ForkFilter.GENRE
+                        }
+                    )
+                }
+                item {
+                    ForkChip(
+                        icon = state.category?.let { forkCategoryIcon(it.iconKey) }
+                            ?: Icons.Default.AutoAwesome,
+                        trailingIcon = Icons.Default.ExpandMore,
+                        label = "Theme: ${state.category?.label ?: "All"}",
+                        selected = openFilter == ForkFilter.THEME || state.categoryId != null,
+                        selectedColor = service.brandColor,
+                        modifier = Modifier.focusRequester(filterFocusRequesters.getValue(ForkFilter.THEME)),
+                        onClick = {
+                            openFilter = if (openFilter == ForkFilter.THEME) null else ForkFilter.THEME
+                        }
+                    )
+                }
+                item {
+                    ForkChip(
+                        icon = Icons.Default.Star,
+                        trailingIcon = Icons.Default.ExpandMore,
+                        label = "Rating: ${state.minRating?.let { "$it+" } ?: "Any"}",
+                        selected = openFilter == ForkFilter.RATING || state.minRating != null,
+                        selectedColor = service.brandColor,
+                        modifier = Modifier.focusRequester(filterFocusRequesters.getValue(ForkFilter.RATING)),
+                        onClick = {
+                            openFilter = if (openFilter == ForkFilter.RATING) null else ForkFilter.RATING
+                        }
+                    )
+                }
+                item {
+                    ForkChip(
+                        icon = Icons.Default.CalendarToday,
+                        trailingIcon = Icons.Default.ExpandMore,
+                        label = "Year: ${state.decadeStart?.let { "${it}s" } ?: "All"}",
+                        selected = openFilter == ForkFilter.YEAR || state.decadeStart != null,
+                        selectedColor = service.brandColor,
+                        modifier = Modifier.focusRequester(filterFocusRequesters.getValue(ForkFilter.YEAR)),
+                        onClick = {
+                            openFilter = if (openFilter == ForkFilter.YEAR) null else ForkFilter.YEAR
+                        }
+                    )
+                }
+                item {
+                    ForkChip(
+                        icon = Icons.Default.Sort,
+                        trailingIcon = Icons.Default.ExpandMore,
+                        label = "Sort: ${state.sort.label}",
+                        selected = openFilter == ForkFilter.SORT,
+                        selectedColor = service.brandColor,
+                        modifier = Modifier.focusRequester(filterFocusRequesters.getValue(ForkFilter.SORT)),
+                        onClick = {
+                            openFilter = if (openFilter == ForkFilter.SORT) null else ForkFilter.SORT
+                        }
+                    )
+                }
             }
 
             // ── Filter options row ──────────────────────────────────────
@@ -246,7 +279,7 @@ fun ServicePageScreen(
                             label = "All genres",
                             selected = state.genreId == null,
                             selectedColor = service.brandColor,
-                            onClick = { viewModel.setGenre(null); openFilter = null }
+                            onClick = { viewModel.setGenre(null); closeFilter() }
                         )
                     }
                     items(state.genres, key = { it.id }) { genre ->
@@ -255,7 +288,7 @@ fun ServicePageScreen(
                             label = genre.name,
                             selected = state.genreId == genre.id,
                             selectedColor = service.brandColor,
-                            onClick = { viewModel.setGenre(genre.id); openFilter = null }
+                            onClick = { viewModel.setGenre(genre.id); closeFilter() }
                         )
                     }
                 }
@@ -266,7 +299,7 @@ fun ServicePageScreen(
                             label = "All themes",
                             selected = state.categoryId == null,
                             selectedColor = service.brandColor,
-                            onClick = { viewModel.setCategory(null); openFilter = null }
+                            onClick = { viewModel.setCategory(null); closeFilter() }
                         )
                     }
                     items(state.categories, key = { it.id }) { category ->
@@ -275,7 +308,7 @@ fun ServicePageScreen(
                             label = category.label,
                             selected = state.categoryId == category.id,
                             selectedColor = service.brandColor,
-                            onClick = { viewModel.setCategory(category.id); openFilter = null }
+                            onClick = { viewModel.setCategory(category.id); closeFilter() }
                         )
                     }
                 }
@@ -286,7 +319,7 @@ fun ServicePageScreen(
                             label = rating?.let { "$it+" } ?: "Any rating",
                             selected = state.minRating == rating,
                             selectedColor = service.brandColor,
-                            onClick = { viewModel.setMinRating(rating); openFilter = null }
+                            onClick = { viewModel.setMinRating(rating); closeFilter() }
                         )
                     }
                 }
@@ -297,7 +330,7 @@ fun ServicePageScreen(
                             label = decade?.let { "${it}s" } ?: "All years",
                             selected = state.decadeStart == decade,
                             selectedColor = service.brandColor,
-                            onClick = { viewModel.setDecade(decade); openFilter = null }
+                            onClick = { viewModel.setDecade(decade); closeFilter() }
                         )
                     }
                 }
@@ -308,7 +341,7 @@ fun ServicePageScreen(
                             label = sort.label,
                             selected = state.sort == sort,
                             selectedColor = service.brandColor,
-                            onClick = { viewModel.setSort(sort); openFilter = null }
+                            onClick = { viewModel.setSort(sort); closeFilter() }
                         )
                     }
                 }
@@ -397,12 +430,9 @@ fun ServicePageScreen(
 
 @Composable
 private fun FilterOptionsRow(content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
-    LazyRow(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 12.dp),
-        contentPadding = PaddingValues(horizontal = 48.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ForkPillRail(
+        modifier = Modifier.padding(top = 12.dp),
+        spacing = 8.dp,
         content = content
     )
 }
