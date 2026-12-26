@@ -224,6 +224,36 @@ fun LiveTvScreen(
             }
         }
 
+        // ── League/competition pills for the selected sport (beta.20) ──
+        // Only leagues with actual items; hidden for All / no league data.
+        if (state.leagues.isNotEmpty()) {
+            item(key = "league-pills") {
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(
+                        start = PagePadding, end = PagePadding, top = 2.dp, bottom = 8.dp
+                    )
+                ) {
+                    item(key = "league-all") {
+                        LivePill(
+                            label = "All ${state.selectedCategory}",
+                            icon = categoryIcon(state.selectedCategory),
+                            selected = state.selectedLeague == FORK_LIVE_ALL,
+                            onClick = { viewModel.selectLeague(FORK_LIVE_ALL) }
+                        )
+                    }
+                    items(state.leagues, key = { "league:$it" }) { league ->
+                        LivePill(
+                            label = league,
+                            icon = Icons.Default.EmojiEvents,
+                            selected = state.selectedLeague == league,
+                            onClick = { viewModel.selectLeague(league) }
+                        )
+                    }
+                }
+            }
+        }
+
         state.partialError?.let { message ->
             item(key = "partial-error") {
                 Row(
@@ -344,6 +374,36 @@ fun LiveTvScreen(
                     )
                 ) {
                     items(startingSoon, key = { "soon:${it.key}" }) { item ->
+                        StartingSoonCard(
+                            item = item,
+                            isFavourite = state.isFavourite(item),
+                            width = rowCardWidth,
+                            onClick = { onWatch(item) }
+                        )
+                    }
+                }
+            }
+        }
+
+        // ── More Events (no live evidence, no future start: never badged LIVE) ──
+        if (state.filteredOtherEvents.isNotEmpty()) {
+            item(key = "other-header") {
+                SectionHeader(
+                    title = "More Events",
+                    icon = Icons.Default.EmojiEvents,
+                    countLabel = "${state.filteredOtherEvents.size} event" +
+                        if (state.filteredOtherEvents.size == 1) "" else "s",
+                    showSpinner = false
+                )
+            }
+            item(key = "other-row") {
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    contentPadding = PaddingValues(
+                        start = PagePadding, end = PagePadding, top = 10.dp, bottom = 12.dp
+                    )
+                ) {
+                    items(state.filteredOtherEvents, key = { "other:${it.key}" }) { item ->
                         StartingSoonCard(
                             item = item,
                             isFavourite = state.isFavourite(item),
@@ -480,8 +540,10 @@ private fun LiveHero(
                 .fillMaxWidth(if (maxWidth > 720.dp) 0.70f else 1f)
                 .padding(start = PagePadding, end = PagePadding, bottom = 34.dp)
         ) {
-            LiveBadge(label = "Live")
-            Spacer(Modifier.height(14.dp))
+            if (!item.isEvent || item.isLive) {
+                LiveBadge(label = "Live")
+                Spacer(Modifier.height(14.dp))
+            }
             // League/category line, with its icon (and a rule, like the reference).
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
