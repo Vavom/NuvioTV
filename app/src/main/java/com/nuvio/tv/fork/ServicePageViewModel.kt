@@ -81,6 +81,7 @@ data class ServicePageUiState(
     val service: StreamingService,
     val mediaType: ForkMediaType = ForkMediaType.MOVIE,
     val genreId: Int? = null,
+    val categoryId: String? = null,
     val minRating: Double? = null,
     val decadeStart: Int? = null,
     val sort: ForkSort = ForkSort.POPULAR,
@@ -96,6 +97,12 @@ data class ServicePageUiState(
         get() = if (mediaType == ForkMediaType.MOVIE) ForkMovieGenres else ForkTvGenres
 
     fun genreName(id: Int?): String? = genres.firstOrNull { it.id == id }?.name
+
+    val categories: List<ForkCategory>
+        get() = forkCategoriesFor(mediaType)
+
+    val category: ForkCategory?
+        get() = forkCategoryById(categoryId)
 }
 
 /**
@@ -125,7 +132,10 @@ class ServicePageViewModel @Inject constructor(
             val validGenres = if (mediaType == ForkMediaType.MOVIE) ForkMovieGenres else ForkTvGenres
             state.copy(
                 mediaType = mediaType,
-                genreId = state.genreId?.takeIf { id -> validGenres.any { it.id == id } }
+                genreId = state.genreId?.takeIf { id -> validGenres.any { it.id == id } },
+                categoryId = state.categoryId?.takeIf { id ->
+                    forkCategoriesFor(mediaType).any { it.id == id }
+                }
             )
         }
         loadFirstPage()
@@ -134,6 +144,12 @@ class ServicePageViewModel @Inject constructor(
     fun setGenre(genreId: Int?) {
         if (_uiState.value.genreId == genreId) return
         _uiState.update { it.copy(genreId = genreId) }
+        loadFirstPage()
+    }
+
+    fun setCategory(categoryId: String?) {
+        if (_uiState.value.categoryId == categoryId) return
+        _uiState.update { it.copy(categoryId = categoryId) }
         loadFirstPage()
     }
 
@@ -192,11 +208,20 @@ class ServicePageViewModel @Inject constructor(
                 val today = forkToday()
                 val todayStr = today.toString()
                 val dateLte = minOf(decade?.let { "${it + 9}-12-31" } ?: todayStr, todayStr)
+                val category = state.category
                 val voteCountGte = when {
-                    state.sort == ForkSort.TOP_RATED -> 200
+                    state.sort == ForkSort.TOP_RATED ->
+                        maxOf(200, category?.voteFloor ?: 0)
+                    // Provider catalogues are smaller: cap the theme vote
+                    // floor so Netflix + Heist doesn't empty out.
+                    category != null -> minOf(category.voteFloor, 50)
                     state.minRating != null -> 100
                     else -> null
                 }
+                val withGenres = listOfNotNull(
+                    state.genreId?.toString(),
+                    category?.genresFor(state.mediaType)
+                ).joinToString(",").ifBlank { null }
                 val response = if (state.mediaType == ForkMediaType.MOVIE) {
                     tmdbApi.discoverMovies(
                         apiKey = BuildConfig.TMDB_API_KEY,
@@ -204,7 +229,8 @@ class ServicePageViewModel @Inject constructor(
                         page = page,
                         sortBy = state.sort.movieSortBy,
                         voteCountGte = voteCountGte,
-                        withGenres = state.genreId?.toString(),
+                        withGenres = withGenres,
+                        withKeywords = category?.keywordsFor(state.mediaType),
                         releaseDateGte = dateGte,
                         releaseDateLte = dateLte,
                         voteAverageGte = state.minRating,
@@ -219,7 +245,9 @@ class ServicePageViewModel @Inject constructor(
                         page = page,
                         sortBy = state.sort.tvSortBy,
                         voteCountGte = voteCountGte,
-                        withGenres = state.genreId?.toString(),
+                        withGenres = withGenres,
+                        withKeywords = category?.keywordsFor(state.mediaType),
+                        withType = category?.tvType,
                         firstAirDateGte = dateGte,
                         firstAirDateLte = dateLte,
                         voteAverageGte = state.minRating,
@@ -252,6 +280,7 @@ class ServicePageViewModel @Inject constructor(
                     // Ignore stale responses if filters changed mid-flight.
                     if (current.mediaType != state.mediaType ||
                         current.genreId != state.genreId ||
+                        current.categoryId != state.categoryId ||
                         current.minRating != state.minRating ||
                         current.decadeStart != state.decadeStart ||
                         current.sort != state.sort
