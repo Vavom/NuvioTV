@@ -23,6 +23,33 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.SentimentSatisfiedAlt
+import androidx.compose.material.icons.filled.AutoStories
+import androidx.compose.material.icons.filled.PlaylistPlay
+import androidx.compose.material.icons.filled.AcUnit
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material.icons.filled.WaterDrop
+import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.MedicalServices
+import androidx.compose.material.icons.filled.Gavel
+import androidx.compose.material.icons.filled.Forest
+import androidx.compose.material.icons.filled.Terrain
+import androidx.compose.material.icons.filled.Domain
+import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.Whatshot
+import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.Loop
+import androidx.compose.material.icons.filled.HourglassEmpty
+import androidx.compose.material.icons.filled.Psychology
+import androidx.compose.material.icons.filled.HowToVote
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.TrendingUp
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.Bolt
@@ -89,6 +116,7 @@ import kotlinx.coroutines.launch
 data class BrowseUiState(
     val mediaType: ForkMediaType = ForkMediaType.MOVIE,
     val genreId: Int? = null,
+    val categoryId: String? = null,
     val sort: ForkSort = ForkSort.POPULAR,
     val items: List<ForkCatalogItem> = emptyList(),
     val page: Int = 0,
@@ -99,6 +127,12 @@ data class BrowseUiState(
 ) {
     val genres: List<ForkGenre>
         get() = if (mediaType == ForkMediaType.MOVIE) ForkMovieGenres else ForkTvGenres
+
+    val categories: List<ForkCategory>
+        get() = forkCategoriesFor(mediaType)
+
+    val category: ForkCategory?
+        get() = forkCategoryById(categoryId)
 
     fun genreName(id: Int?): String? = genres.firstOrNull { it.id == id }?.name
 }
@@ -118,7 +152,10 @@ class BrowseViewModel @Inject constructor(
         if (typeSet && _uiState.value.mediaType == mediaType) return
         typeSet = true
         _uiState.update {
-            it.copy(mediaType = mediaType, genreId = null, isLoading = true, error = null)
+            it.copy(
+                mediaType = mediaType, genreId = null, categoryId = null,
+                isLoading = true, error = null
+            )
         }
         fetchPage(page = 1, append = false)
     }
@@ -126,6 +163,12 @@ class BrowseViewModel @Inject constructor(
     fun setGenre(genreId: Int?) {
         if (_uiState.value.genreId == genreId) return
         _uiState.update { it.copy(genreId = genreId, isLoading = true, error = null) }
+        fetchPage(page = 1, append = false)
+    }
+
+    fun setCategory(categoryId: String?) {
+        if (_uiState.value.categoryId == categoryId) return
+        _uiState.update { it.copy(categoryId = categoryId, isLoading = true, error = null) }
         fetchPage(page = 1, append = false)
     }
 
@@ -159,8 +202,18 @@ class BrowseViewModel @Inject constructor(
                         "TMDB API key not configured in this build"
                     )
                 }
-                val voteCountGte =
-                    if (state.sort == ForkSort.TOP_RATED) 200 else null
+                val category = state.category
+                val voteCountGte = when {
+                    state.sort == ForkSort.TOP_RATED ->
+                        maxOf(200, category?.voteFloor ?: 0)
+                    category != null -> category.voteFloor
+                    else -> null
+                }
+                // Genre chip + theme category combine (AND) when both set.
+                val withGenres = listOfNotNull(
+                    state.genreId?.toString(),
+                    category?.genresFor(state.mediaType)
+                ).joinToString(",").ifBlank { null }
                 // Released titles only, on every sort: without this cap the
                 // Newest sort leads with upcoming, unreleased titles.
                 val today = forkToday()
@@ -172,8 +225,9 @@ class BrowseViewModel @Inject constructor(
                         page = page,
                         sortBy = state.sort.movieSortBy,
                         voteCountGte = voteCountGte,
-                        withGenres = state.genreId?.toString(),
-                        releaseDateLte = todayStr
+                        withGenres = withGenres,
+                        releaseDateLte = todayStr,
+                        withKeywords = category?.keywordsFor(state.mediaType)
                     )
                 } else {
                     tmdbApi.discoverTv(
@@ -182,8 +236,10 @@ class BrowseViewModel @Inject constructor(
                         page = page,
                         sortBy = state.sort.tvSortBy,
                         voteCountGte = voteCountGte,
-                        withGenres = state.genreId?.toString(),
-                        firstAirDateLte = todayStr
+                        withGenres = withGenres,
+                        firstAirDateLte = todayStr,
+                        withKeywords = category?.keywordsFor(state.mediaType),
+                        withType = category?.tvType
                     )
                 }
                 if (!response.isSuccessful) {
@@ -210,6 +266,7 @@ class BrowseViewModel @Inject constructor(
                 }
                 _uiState.update { current ->
                     if (current.genreId != state.genreId ||
+                        current.categoryId != state.categoryId ||
                         current.sort != state.sort
                     ) {
                         current
@@ -319,6 +376,29 @@ fun BrowseScreen(
             }
         }
         Spacer(Modifier.height(10.dp))
+        // Curated theme categories (beta.21): Mind-Bending, Time Travel, …
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 48.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            item(key = "all-themes") {
+                BrowseChip(
+                    label = "All themes",
+                    icon = Icons.Default.AutoAwesome,
+                    selected = state.categoryId == null,
+                    onClick = { viewModel.setCategory(null) }
+                )
+            }
+            items(state.categories, key = { it.id }) { category ->
+                BrowseChip(
+                    label = category.label,
+                    icon = forkCategoryIcon(category.iconKey),
+                    selected = state.categoryId == category.id,
+                    onClick = { viewModel.setCategory(category.id) }
+                )
+            }
+        }
+        Spacer(Modifier.height(10.dp))
         LazyRow(
             contentPadding = PaddingValues(horizontal = 48.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -326,7 +406,7 @@ fun BrowseScreen(
             items(ForkSort.entries, key = { it.name }) { sort ->
                 BrowseChip(
                     label = sort.label,
-                    icon = null,
+                    icon = forkSortIcon(sort),
                     selected = state.sort == sort,
                     onClick = { viewModel.setSort(sort) }
                 )
@@ -336,9 +416,7 @@ fun BrowseScreen(
 
         when {
             state.isLoading && state.items.isEmpty() -> {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = ForkAccent)
-                }
+                ForkPosterSkeletonGrid()
             }
             state.error != null && state.items.isEmpty() -> {
                 Column(
@@ -356,7 +434,7 @@ fun BrowseScreen(
                     Spacer(Modifier.height(16.dp))
                     BrowseChip(
                         label = "Retry",
-                        icon = null,
+                        icon = Icons.Default.Refresh,
                         selected = true,
                         onClick = { viewModel.retry() }
                     )
@@ -408,6 +486,11 @@ private fun BrowseChip(
     selected: Boolean,
     onClick: () -> Unit
 ) {
+    val contentColor by androidx.compose.animation.animateColorAsState(
+        targetValue = if (selected) Color.Black else ForkText,
+        animationSpec = androidx.compose.animation.core.tween(150),
+        label = "browseChipContent"
+    )
     ForkFocusableBox(
         onClick = onClick,
         shape = RoundedCornerShape(999.dp),
@@ -423,14 +506,14 @@ private fun BrowseChip(
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = if (selected) Color.Black else ForkText,
+                    tint = contentColor,
                     modifier = Modifier.size(17.dp)
                 )
                 Spacer(Modifier.width(7.dp))
             }
             Text(
                 text = label,
-                color = if (selected) Color.Black else ForkText,
+                color = contentColor,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1
@@ -561,4 +644,52 @@ fun forkGenreIcon(genreName: String): ImageVector {
         "news" in name || "politics" in name -> Icons.Default.Newspaper
         else -> Icons.Default.Movie
     }
+}
+
+/** Sort -> icon mapping (no text-only sort chips). */
+fun forkSortIcon(sort: ForkSort): ImageVector = when (sort) {
+    ForkSort.POPULAR -> Icons.Default.TrendingUp
+    ForkSort.TOP_RATED -> Icons.Default.Star
+    ForkSort.NEWEST -> Icons.Default.Schedule
+    ForkSort.MOST_VOTED -> Icons.Default.HowToVote
+}
+
+/** Theme category -> icon mapping (beta.21, icons on every chip). */
+fun forkCategoryIcon(iconKey: String): ImageVector = when (iconKey) {
+    "mind_bending" -> Icons.Default.Psychology
+    "time_travel" -> Icons.Default.HourglassEmpty
+    "time_loop" -> Icons.Default.Loop
+    "twist_ending" -> Icons.Default.Shuffle
+    "heist" -> Icons.Default.LockOpen
+    "revenge" -> Icons.Default.Whatshot
+    "hitman" -> Icons.Default.MyLocation
+    "spy" -> Icons.Default.VisibilityOff
+    "gangster" -> Icons.Default.Groups
+    "superhero" -> Icons.Default.Security
+    "space" -> Icons.Default.RocketLaunch
+    "cyberpunk" -> Icons.Default.Memory
+    "dystopia" -> Icons.Default.Domain
+    "post_apocalyptic" -> Icons.Default.Terrain
+    "survival" -> Icons.Default.Forest
+    "found_footage" -> Icons.Default.Videocam
+    "horror_night" -> Icons.Default.Nightlight
+    "courtroom" -> Icons.Default.Gavel
+    "medical" -> Icons.Default.MedicalServices
+    "prison" -> Icons.Default.Lock
+    "true_story" -> Icons.Default.MenuBook
+    "coming_of_age" -> Icons.Default.School
+    "feel_good" -> Icons.Default.SentimentVerySatisfied
+    "tearjerker" -> Icons.Default.WaterDrop
+    "road_trip" -> Icons.Default.DirectionsCar
+    "musical" -> Icons.Default.MusicNote
+    "stand_up" -> Icons.Default.Mic
+    "christmas" -> Icons.Default.AcUnit
+    "limited_series" -> Icons.Default.PlaylistPlay
+    "anthology" -> Icons.Default.AutoStories
+    "sitcom" -> Icons.Default.SentimentSatisfiedAlt
+    "procedural" -> Icons.Default.LocalPolice
+    "reality_competition" -> Icons.Default.EmojiEvents
+    "talk_show" -> Icons.Default.Chat
+    "docuseries" -> Icons.Default.Videocam
+    else -> Icons.Default.AutoAwesome
 }
