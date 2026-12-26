@@ -205,6 +205,7 @@ interface TmdbApi {
         @Query("with_keywords") withKeywords: String? = null,
         @Query("first_air_date_year") firstAirDateYear: Int? = null,
         @Query("with_status") withStatus: String? = null,
+        @Query("with_type") withType: String? = null,
         @Query("watch_region") watchRegion: String? = null,
         @Query("with_watch_providers") withWatchProviders: String? = null,
         @Query("with_watch_monetization_types") withWatchMonetizationTypes: String? = null,
