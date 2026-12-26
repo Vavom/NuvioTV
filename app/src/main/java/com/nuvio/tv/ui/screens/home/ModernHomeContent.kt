@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.metrics.performance.PerformanceMetricsState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -153,6 +154,10 @@ fun ModernHomeContent(
     blockLeftOnFirstExpandedItem: Boolean = false,
     // Fork (Home A): streaming-service pill -> service page.
     onNavigateToServicePage: (String) -> Unit = {},
+    // Fork beta.23: live hero takeover + mood/collection scroll-down.
+    onWatchLiveEvent: (com.nuvio.tv.fork.ForkLiveItem) -> Unit = {},
+    onOpenMoodCategory: (String) -> Unit = {},
+    onOpenCollection: (String) -> Unit = {},
     // Fork beta.16 (Home A): hero "+ My List" toggle for the focused item.
     onToggleHeroLibrary: (MetaPreview, String?) -> Unit = { _, _ -> }
 ) {
@@ -181,6 +186,43 @@ fun ModernHomeContent(
                 trailerPlaybackTarget != FocusedPosterTrailerPlaybackTarget.EXPANDED_CARD)
     val presentation = modernPresentation
     val carouselRows = presentation.rows
+
+    // Fork beta.23: live-match hero takeover. Only scheduled events
+    // proven live with a real start time qualify (see
+    // forkLiveHeroCandidates) — 24/7 channels never trigger it.
+    val forkLiveViewModel: com.nuvio.tv.fork.LiveTvViewModel =
+        androidx.hilt.navigation.compose.hiltViewModel()
+    val forkLiveState by forkLiveViewModel.uiState
+        .collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(60_000L)
+            forkLiveViewModel.refresh()
+        }
+    }
+    val forkLiveCandidates = remember(forkLiveState.liveNow) {
+        com.nuvio.tv.fork.forkLiveHeroCandidates(forkLiveState.liveNow)
+            .take(3)
+    }
+    var forkLiveRotationIndex by remember { mutableIntStateOf(0) }
+    LaunchedEffect(forkLiveCandidates.map { it.key }) {
+        forkLiveRotationIndex = 0
+        while (forkLiveCandidates.size > 1) {
+            kotlinx.coroutines.delay(20_000L)
+            forkLiveRotationIndex =
+                (forkLiveRotationIndex + 1) % forkLiveCandidates.size
+        }
+    }
+    val forkLiveHeroItem = forkLiveCandidates
+        .getOrNull(forkLiveRotationIndex % forkLiveCandidates.size.coerceAtLeast(1))
+    val forkWatchLiveFocusRequester = remember { FocusRequester() }
+    var forkHeroActionsFocused by remember { mutableStateOf(false) }
+    LaunchedEffect(forkLiveHeroItem?.key) {
+        if (forkLiveHeroItem != null && forkHeroActionsFocused) {
+            kotlinx.coroutines.delay(80)
+            runCatching { forkWatchLiveFocusRequester.requestFocus() }
+        }
+    }
 
     val hasCollections = remember(uiState.homeRows) {
         uiState.homeRows.any { it is HomeRow.CollectionRow }
@@ -1090,7 +1132,25 @@ fun ModernHomeContent(
                     .fillMaxWidth(MODERN_HERO_TEXT_WIDTH_FRACTION)
             }
 
-            HeroTitleBlock(
+            forkLiveHeroItem?.let { liveHeroItem ->
+                com.nuvio.tv.fork.ForkLiveHeroTakeover(
+                    item = liveHeroItem,
+                    onWatch = { onWatchLiveEvent(liveHeroItem) },
+                    watchFocusRequester = forkWatchLiveFocusRequester,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .fillMaxWidth()
+                        .height(
+                            screenHeight - rowsViewportHeight +
+                                FORK_PILL_STRIP_HEIGHT
+                        )
+                        .onFocusChanged {
+                            forkHeroActionsFocused = it.hasFocus
+                        }
+                )
+            }
+
+            if (forkLiveHeroItem == null) HeroTitleBlock(
                 previewProvider = {
                     val state = heroSceneStateLambda()
                     if (isRapidHorizontalNav.value || state.enrichmentActive) null
@@ -1128,7 +1188,9 @@ fun ModernHomeContent(
                             ?.let { item -> onToggleHeroLibrary(item, payload.addonBaseUrl) }
                     }
                 },
-                modifier = heroMetadataModifier
+                modifier = heroMetadataModifier.onFocusChanged {
+                    forkHeroActionsFocused = it.hasFocus
+                }
             )
 
             val latestOnFocusedRowKeyChanged by rememberUpdatedState(onFocusedRowKeyChanged)
@@ -1195,6 +1257,8 @@ fun ModernHomeContent(
                 onRowItemFocusedInternal = onRowItemFocusedInternalLambda,
                 onNavigateToDetail = onNavigateToDetail,
                 onNavigateToFolderDetail = onNavigateToFolderDetail,
+                onOpenMoodCategory = onOpenMoodCategory,
+                onOpenCollection = onOpenCollection,
                 onLoadMoreCatalog = onLoadMoreCatalog,
                 onContinueWatchingClick = onContinueWatchingClick,
                 onContinueWatchingOptions = onContinueWatchingOptionsLambda,
