@@ -228,6 +228,7 @@ fun SeasonTabs(
     }
 
     CompositionLocalProvider(LocalBringIntoViewSpec provides seasonBringIntoViewSpec) {
+      Box(modifier = Modifier.fillMaxWidth()) {
         LazyRow(
             modifier = Modifier
                 .fillMaxWidth()
@@ -288,6 +289,12 @@ fun SeasonTabs(
                 )
             }
         }
+        // Fork beta.22: season pills fade out at scrollable edges.
+        com.nuvio.tv.fork.ForkRailEdgeFades(
+            state = lazyListState,
+            modifier = Modifier.matchParentSize()
+        )
+      }
     }
 }
 
