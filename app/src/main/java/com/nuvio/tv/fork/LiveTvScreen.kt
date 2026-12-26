@@ -1,6 +1,14 @@
 package com.nuvio.tv.fork
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -159,6 +167,44 @@ fun LiveTvScreen(
         }
     }
 
+    // Beta.22 drill-in: clicking a sport with leagues swaps the sport
+    // pill row for that sport's league row; Back (or the ‹ Sports pill)
+    // swaps back to the sport row instead of leaving Live TV.
+    var drilledIntoLeagues by remember { mutableStateOf(false) }
+    val showLeagueRow = drilledIntoLeagues &&
+        state.selectedCategory != FORK_LIVE_ALL && state.leagues.isNotEmpty()
+    val sportFocusRequesters = remember { mutableMapOf<String, FocusRequester>() }
+    val leagueAllFocusRequester = remember { FocusRequester() }
+    var restoreSportFocus by remember { mutableStateOf<String?>(null) }
+
+    fun exitLeagueRow() {
+        restoreSportFocus = state.selectedCategory
+        drilledIntoLeagues = false
+    }
+    BackHandler(enabled = showLeagueRow) { exitLeagueRow() }
+    // Sport with no leagues: stay on the sport row, just filtered.
+    LaunchedEffect(state.selectedCategory, state.leagues) {
+        if (drilledIntoLeagues && state.selectedCategory != FORK_LIVE_ALL &&
+            state.leagues.isEmpty()
+        ) {
+            drilledIntoLeagues = false
+        }
+    }
+    LaunchedEffect(showLeagueRow) {
+        if (showLeagueRow) {
+            delay(80)
+            runCatching { leagueAllFocusRequester.requestFocus() }
+        }
+    }
+    LaunchedEffect(showLeagueRow, restoreSportFocus) {
+        val target = restoreSportFocus
+        if (!showLeagueRow && target != null) {
+            delay(80)
+            runCatching { sportFocusRequesters[target]?.requestFocus() }
+            restoreSportFocus = null
+        }
+    }
+
     // Live listings go stale; refresh quietly while the screen is open.
     LaunchedEffect(Unit) {
         while (true) {
@@ -206,51 +252,86 @@ fun LiveTvScreen(
             }
         }
 
-        // ── Sport/category pills (icons, selected = white) ──────────────
+        // ── Sport pills ⇄ league pills drill-in (beta.22) ─────────────
+        // One single-row fading rail; clicking a sport with leagues swaps
+        // it for the league row, Back / ‹ Sports swaps back.
         item(key = "pills") {
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = PaddingValues(
-                    start = PagePadding, end = PagePadding, top = 20.dp, bottom = 8.dp
-                )
-            ) {
-                items(state.categories, key = { it }) { category ->
-                    LivePill(
-                        label = category,
-                        icon = categoryIcon(category),
-                        selected = state.selectedCategory == category,
-                        onClick = { viewModel.selectCategory(category) }
-                    )
-                }
-            }
-        }
-
-        // ── League/competition pills for the selected sport (beta.20) ──
-        // Only leagues with actual items; hidden for All / no league data.
-        if (state.leagues.isNotEmpty()) {
-            item(key = "league-pills") {
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    contentPadding = PaddingValues(
-                        start = PagePadding, end = PagePadding, top = 2.dp, bottom = 8.dp
-                    )
-                ) {
-                    item(key = "league-all") {
-                        LivePill(
-                            label = "All ${state.selectedCategory}",
-                            icon = categoryIcon(state.selectedCategory),
-                            selected = state.selectedLeague == FORK_LIVE_ALL,
-                            onClick = { viewModel.selectLeague(FORK_LIVE_ALL) }
-                        )
+            AnimatedContent(
+                targetState = showLeagueRow,
+                transitionSpec = {
+                    if (targetState) {
+                        (slideInHorizontally(tween(220)) { it / 3 } + fadeIn(tween(180)))
+                            .togetherWith(
+                                slideOutHorizontally(tween(220)) { -it / 3 } + fadeOut(tween(140))
+                            )
+                    } else {
+                        (slideInHorizontally(tween(220)) { -it / 3 } + fadeIn(tween(180)))
+                            .togetherWith(
+                                slideOutHorizontally(tween(220)) { it / 3 } + fadeOut(tween(140))
+                            )
                     }
-                    items(state.leagues, key = { "league:$it" }) { league ->
-                        LivePill(
-                            label = league,
-                            icon = Icons.Default.EmojiEvents,
-                            league = league,
-                            selected = state.selectedLeague == league,
-                            onClick = { viewModel.selectLeague(league) }
-                        )
+                },
+                label = "livePillDrillIn"
+            ) { leagueRow ->
+                if (leagueRow) {
+                    ForkPillRail(
+                        modifier = Modifier.padding(top = 12.dp),
+                        spacing = 10.dp,
+                        verticalPadding = 8.dp,
+                        fadeColor = ForkLiveColors.Bg
+                    ) {
+                        item(key = "league-back") {
+                            LivePill(
+                                label = "Sports",
+                                icon = Icons.Default.ArrowBack,
+                                selected = false,
+                                onClick = { exitLeagueRow() }
+                            )
+                        }
+                        item(key = "league-all") {
+                            LivePill(
+                                label = "All ${state.selectedCategory}",
+                                icon = categoryIcon(state.selectedCategory),
+                                selected = state.selectedLeague == FORK_LIVE_ALL,
+                                modifier = Modifier.focusRequester(leagueAllFocusRequester),
+                                onClick = { viewModel.selectLeague(FORK_LIVE_ALL) }
+                            )
+                        }
+                        items(state.leagues, key = { "league:$it" }) { league ->
+                            LivePill(
+                                label = league,
+                                icon = Icons.Default.EmojiEvents,
+                                league = league,
+                                selected = state.selectedLeague == league,
+                                onClick = { viewModel.selectLeague(league) }
+                            )
+                        }
+                    }
+                } else {
+                    ForkPillRail(
+                        modifier = Modifier.padding(top = 12.dp),
+                        spacing = 10.dp,
+                        verticalPadding = 8.dp,
+                        fadeColor = ForkLiveColors.Bg
+                    ) {
+                        items(state.categories, key = { it }) { category ->
+                            LivePill(
+                                label = category,
+                                icon = categoryIcon(category),
+                                selected = state.selectedCategory == category,
+                                modifier = Modifier.focusRequester(
+                                    sportFocusRequesters.getOrPut(category) { FocusRequester() }
+                                ),
+                                onClick = {
+                                    viewModel.selectCategory(category)
+                                    // Drill in only if this sport actually
+                                    // has leagues; checked once state lands.
+                                    if (category != FORK_LIVE_ALL) {
+                                        drilledIntoLeagues = true
+                                    }
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -1682,7 +1763,8 @@ private fun LivePill(
     icon: ImageVector,
     selected: Boolean,
     onClick: () -> Unit,
-    league: String? = null
+    league: String? = null,
+    modifier: Modifier = Modifier
 ) {
     val contentColor by androidx.compose.animation.animateColorAsState(
         targetValue = if (selected) Color(0xFF07090F) else ForkLiveColors.Text,
@@ -1692,6 +1774,7 @@ private fun LivePill(
     ForkFocusableBox(
         onClick = onClick,
         shape = RoundedCornerShape(12.dp),
+        modifier = modifier,
         backgroundColor = if (selected) Color.White else ForkLiveColors.Raised,
         focusedScale = 1.06f,
         unfocusedBorderColor = if (selected) Color.White else Color.White.copy(alpha = 0.10f),
