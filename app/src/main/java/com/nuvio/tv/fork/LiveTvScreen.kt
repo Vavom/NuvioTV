@@ -1,5 +1,6 @@
 package com.nuvio.tv.fork
 
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -246,6 +247,7 @@ fun LiveTvScreen(
                         LivePill(
                             label = league,
                             icon = Icons.Default.EmojiEvents,
+                            league = league,
                             selected = state.selectedLeague == league,
                             onClick = { viewModel.selectLeague(league) }
                         )
@@ -495,9 +497,16 @@ private fun LiveHero(
             .background(ForkLiveColors.Raised)
     ) {
         val backdrop = item.backgroundUrl ?: item.posterUrl
-        if (backdrop != null) {
+        // Crossfade artwork when the featured live item changes.
+        Crossfade(
+            targetState = backdrop,
+            animationSpec = tween(durationMillis = 450),
+            label = "liveHeroBackdrop",
+            modifier = Modifier.fillMaxSize()
+        ) { backdropUrl ->
+        if (backdropUrl != null) {
             AsyncImage(
-                model = backdrop,
+                model = backdropUrl,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
@@ -532,6 +541,7 @@ private fun LiveHero(
                 )
             }
         }
+        }
         HeroScrims()
 
         Column(
@@ -546,11 +556,12 @@ private fun LiveHero(
             }
             // League/category line, with its icon (and a rule, like the reference).
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = categoryIcon(item.category ?: FORK_LIVE_ALL),
-                    contentDescription = null,
-                    tint = Color.White.copy(alpha = 0.92f),
-                    modifier = Modifier.size(20.dp)
+                ForkLeagueLogoOrIcon(
+                    league = item.league,
+                    fallbackIcon = categoryIcon(item.category ?: FORK_LIVE_ALL),
+                    logoHeight = 26.dp,
+                    logoMaxWidth = 96.dp,
+                    iconTint = Color.White.copy(alpha = 0.92f)
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
@@ -1103,14 +1114,33 @@ private fun LiveEventCard(
                             .padding(12.dp)
                     )
                 }
-                item.category?.let { category ->
-                    GlassChip(
-                        text = category,
-                        icon = categoryIcon(category),
+                if (item.league != null) {
+                    Box(
                         modifier = Modifier
                             .align(Alignment.BottomStart)
                             .padding(12.dp)
-                    )
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color.Black.copy(alpha = 0.55f))
+                            .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        ForkLeagueLogoOrIcon(
+                            league = item.league,
+                            fallbackIcon = Icons.Default.EmojiEvents,
+                            logoHeight = 20.dp,
+                            logoMaxWidth = 80.dp
+                        )
+                    }
+                } else {
+                    item.category?.let { category ->
+                        GlassChip(
+                            text = category,
+                            icon = categoryIcon(category),
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .padding(12.dp)
+                        )
+                    }
                 }
             }
             Column(
@@ -1318,6 +1348,22 @@ private fun StartingSoonCard(
                 }
                 item.category?.let { category ->
                     GlassChip(text = category, icon = categoryIcon(category))
+                }
+                if (item.league != null) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color.Black.copy(alpha = 0.55f))
+                            .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        ForkLeagueLogoOrIcon(
+                            league = item.league,
+                            fallbackIcon = Icons.Default.EmojiEvents,
+                            logoHeight = 18.dp,
+                            logoMaxWidth = 72.dp
+                        )
+                    }
                 }
             }
             if (isFavourite) {
@@ -1629,14 +1675,20 @@ private fun GlassChip(
     }
 }
 
-/** Category pill with icon; selected = white background, dark text (reference). */
+/** Category pill with icon/logo; selected = white background, dark text (reference). */
 @Composable
 private fun LivePill(
     label: String,
     icon: ImageVector,
     selected: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    league: String? = null
 ) {
+    val contentColor by androidx.compose.animation.animateColorAsState(
+        targetValue = if (selected) Color(0xFF07090F) else ForkLiveColors.Text,
+        animationSpec = androidx.compose.animation.core.tween(150),
+        label = "livePillContent"
+    )
     ForkFocusableBox(
         onClick = onClick,
         shape = RoundedCornerShape(12.dp),
@@ -1650,16 +1702,27 @@ private fun LivePill(
             modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = if (selected) Color(0xFF07090F) else Color.White.copy(alpha = 0.92f),
-                modifier = Modifier.size(21.dp)
-            )
+            if (league != null) {
+                ForkLeagueLogoOrIcon(
+                    league = league,
+                    fallbackIcon = icon,
+                    logoHeight = 24.dp,
+                    logoMaxWidth = 76.dp,
+                    iconTint = contentColor,
+                    darkInset = true
+                )
+            } else {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = contentColor,
+                    modifier = Modifier.size(21.dp)
+                )
+            }
             Spacer(Modifier.width(9.dp))
             Text(
                 text = label,
-                color = if (selected) Color(0xFF07090F) else ForkLiveColors.Text,
+                color = contentColor,
                 fontSize = 15.sp,
                 fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Bold,
                 maxLines = 1
