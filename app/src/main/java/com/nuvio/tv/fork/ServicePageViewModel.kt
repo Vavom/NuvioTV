@@ -47,6 +47,27 @@ val ForkTvGenres = listOf(
     ForkGenre(10767, "Talk"), ForkGenre(10768, "War & Politics"), ForkGenre(37, "Western")
 )
 
+/**
+ * Fork beta.19: released titles only. Noah reported the Newest sort
+ * surfacing upcoming, unreleased films/series. Every fork TMDB Discover
+ * query caps release/first-air date at today (device local date), and
+ * results are re-filtered client-side as a belt-and-braces guard.
+ */
+internal fun forkToday(): java.time.LocalDate = java.time.LocalDate.now()
+
+/** True when [date] (yyyy-MM-dd) is today or earlier; null/blank/unparseable kept. */
+internal fun forkIsReleasedOrUnknown(
+    date: String?,
+    today: java.time.LocalDate
+): Boolean {
+    val trimmed = date?.trim().orEmpty()
+    if (trimmed.isEmpty()) return true
+    val parsed = runCatching {
+        java.time.LocalDate.parse(trimmed.take(10))
+    }.getOrNull() ?: return true
+    return !parsed.isAfter(today)
+}
+
 data class ForkCatalogItem(
     val tmdbId: Int,
     val title: String,
@@ -165,7 +186,12 @@ class ServicePageViewModel @Inject constructor(
                 }
                 val decade = state.decadeStart
                 val dateGte = decade?.let { "$it-01-01" }
-                val dateLte = decade?.let { "${it + 9}-12-31" }
+                // Cap at today so unreleased titles never surface, on any
+                // sort; a decade filter can only narrow it further.
+                // yyyy-MM-dd strings compare lexicographically.
+                val today = forkToday()
+                val todayStr = today.toString()
+                val dateLte = minOf(decade?.let { "${it + 9}-12-31" } ?: todayStr, todayStr)
                 val voteCountGte = when {
                     state.sort == ForkSort.TOP_RATED -> 200
                     state.minRating != null -> 100
@@ -206,7 +232,13 @@ class ServicePageViewModel @Inject constructor(
                     throw IllegalStateException("TMDB returned ${response.code()}")
                 }
                 val body = response.body()
-                val newItems = body?.results.orEmpty().map { result ->
+                val newItems = body?.results.orEmpty()
+                    .filter { result ->
+                        forkIsReleasedOrUnknown(
+                            result.releaseDate ?: result.firstAirDate, today
+                        )
+                    }
+                    .map { result ->
                     ForkCatalogItem(
                         tmdbId = result.id,
                         title = result.title ?: result.name ?: "Untitled",
