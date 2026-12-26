@@ -122,6 +122,7 @@ data class BrowseUiState(
     val genreId: Int? = null,
     val categoryId: String? = null,
     val collectionId: String? = null,
+    val decadeStart: Int? = null,
     val sort: ForkSort = ForkSort.POPULAR,
     val items: List<ForkCatalogItem> = emptyList(),
     val page: Int = 0,
@@ -159,7 +160,7 @@ class BrowseViewModel @Inject constructor(
         _uiState.update {
             it.copy(
                 mediaType = mediaType, genreId = null, categoryId = null,
-                collectionId = null,
+                collectionId = null, decadeStart = null,
                 isLoading = true, error = null
             )
         }
@@ -178,8 +179,12 @@ class BrowseViewModel @Inject constructor(
                     ?: categoryId?.removePrefix("genre_")?.toIntOrNull()
                         ?.takeIf { categoryId.startsWith("genre_") },
                 categoryId = collection?.categoryId
-                    ?: categoryId?.takeUnless { it.startsWith("genre_") },
+                    ?: categoryId?.takeUnless {
+                        it.startsWith("genre_") || it.startsWith("decade_")
+                    },
                 collectionId = collectionId,
+                decadeStart = categoryId?.removePrefix("decade_")?.toIntOrNull()
+                    ?.takeIf { categoryId.startsWith("decade_") },
                 sort = collection?.sort ?: ForkSort.POPULAR,
                 isLoading = true, error = null
             )
@@ -216,10 +221,16 @@ class BrowseViewModel @Inject constructor(
         fetchPage(page = 1, append = false)
     }
 
+    // Beta.24: index into the relax chain that last returned results,
+    // reused for pagination so page 2 matches page 1's query.
+    private var relaxLevel = 0
+
     private fun fetchPage(page: Int, append: Boolean) {
         loadJob?.cancel()
         if (append) {
             _uiState.update { it.copy(isLoadingMore = true) }
+        } else {
+            relaxLevel = 0
         }
         val state = _uiState.value
         loadJob = viewModelScope.launch {
@@ -231,74 +242,109 @@ class BrowseViewModel @Inject constructor(
                 }
                 val category = state.category
                 val collection = forkCollectionById(state.collectionId)
-                val voteCountGte = when {
+                val baseVoteFloor = when {
                     collection != null -> maxOf(collection.voteFloor, category?.voteFloor ?: 0)
                     state.sort == ForkSort.TOP_RATED ->
                         maxOf(200, category?.voteFloor ?: 0)
                     category != null -> category.voteFloor
                     else -> null
                 }
-                // Genre chip + theme category combine (AND) when both set.
-                val withGenres = listOfNotNull(
-                    state.genreId?.toString(),
-                    category?.genresFor(state.mediaType)
-                ).joinToString(",").ifBlank { null }
-                // Released titles only, on every sort: without this cap the
-                // Newest sort leads with upcoming, unreleased titles.
                 val today = forkToday()
                 val todayStr = today.toString()
-                val response = if (state.mediaType == ForkMediaType.MOVIE) {
-                    tmdbApi.discoverMovies(
-                        apiKey = BuildConfig.TMDB_API_KEY,
-                        language = "en-US",
-                        page = page,
-                        sortBy = state.sort.movieSortBy,
-                        voteCountGte = voteCountGte,
-                        withGenres = withGenres,
-                        releaseDateLte = todayStr,
-                        voteAverageGte = collection?.minRating,
-                        withKeywords = category?.keywordsFor(state.mediaType),
-                        withRuntimeLte = collection?.maxRuntimeMinutes
-                    )
-                } else {
-                    tmdbApi.discoverTv(
-                        apiKey = BuildConfig.TMDB_API_KEY,
-                        language = "en-US",
-                        page = page,
-                        sortBy = state.sort.tvSortBy,
-                        voteCountGte = voteCountGte,
-                        withGenres = withGenres,
-                        firstAirDateLte = todayStr,
-                        withKeywords = category?.keywordsFor(state.mediaType),
-                        withType = category?.tvType
-                    )
-                }
-                if (!response.isSuccessful) {
-                    throw IllegalStateException("TMDB returned ${response.code()}")
-                }
-                val body = response.body()
-                val newItems = body?.results.orEmpty()
-                    .filter { result ->
-                        forkIsReleasedOrUnknown(
-                            result.releaseDate ?: result.firstAirDate, today
+                val dateGte = state.decadeStart?.let { "$it-01-01" }
+                val dateLte = minOf(
+                    state.decadeStart?.let { "${it + 9}-12-31" } ?: todayStr,
+                    todayStr
+                )
+                val keywords = category?.keywordsFor(state.mediaType)
+                val genreAnd = listOfNotNull(
+                    state.genreId?.toString(),
+                    collection?.genreId?.toString(),
+                    category?.genresFor(state.mediaType)
+                ).distinct().joinToString(",").ifBlank { null }
+                // Relax chain (beta.24): a category/collection must never
+                // show empty when TMDB has matching titles. Progressively
+                // drop the vote floor, the rating/runtime caps, the genre
+                // AND, then the keywords, ending at plain popular.
+                data class Attempt(
+                    val voteFloor: Int?, val keywords: String?,
+                    val genres: String?, val minRating: Double?,
+                    val maxRuntime: Int?
+                )
+                val attempts = listOf(
+                    Attempt(baseVoteFloor, keywords, genreAnd,
+                        collection?.minRating, collection?.maxRuntimeMinutes),
+                    Attempt(baseVoteFloor?.div(4)?.takeIf { it > 0 },
+                        keywords, genreAnd, null, null),
+                    Attempt(null, keywords, genreAnd, null, null),
+                    Attempt(null, keywords, null, null, null),
+                    Attempt(null, null, genreAnd, null, null),
+                    Attempt(null, null, null, null, null)
+                ).distinct()
+                var body: com.nuvio.tv.data.remote.api.TmdbDiscoverResponse? = null
+                var newItems: List<ForkCatalogItem> = emptyList()
+                val startLevel = if (append) relaxLevel else 0
+                for (level in startLevel until attempts.size) {
+                    val a = attempts[level]
+                    val response = if (state.mediaType == ForkMediaType.MOVIE) {
+                        tmdbApi.discoverMovies(
+                            apiKey = BuildConfig.TMDB_API_KEY,
+                            language = "en-US",
+                            page = page,
+                            sortBy = state.sort.movieSortBy,
+                            voteCountGte = a.voteFloor,
+                            withGenres = a.genres,
+                            releaseDateGte = dateGte,
+                            releaseDateLte = dateLte,
+                            voteAverageGte = a.minRating,
+                            withKeywords = a.keywords,
+                            withRuntimeLte = a.maxRuntime
+                        )
+                    } else {
+                        tmdbApi.discoverTv(
+                            apiKey = BuildConfig.TMDB_API_KEY,
+                            language = "en-US",
+                            page = page,
+                            sortBy = state.sort.tvSortBy,
+                            voteCountGte = a.voteFloor,
+                            withGenres = a.genres,
+                            firstAirDateGte = dateGte,
+                            firstAirDateLte = dateLte,
+                            withKeywords = a.keywords,
+                            withType = category?.tvType
                         )
                     }
-                    .map { result ->
-                    ForkCatalogItem(
-                        tmdbId = result.id,
-                        title = result.title ?: result.name ?: "Untitled",
-                        posterUrl = result.posterPath?.let {
-                            "https://image.tmdb.org/t/p/w500$it"
-                        },
-                        year = (result.releaseDate ?: result.firstAirDate)?.take(4),
-                        rating = result.voteAverage?.takeIf { it > 0 },
-                        genreIds = result.genreIds.orEmpty()
-                    )
+                    if (!response.isSuccessful) {
+                        throw IllegalStateException("TMDB returned ${response.code()}")
+                    }
+                    body = response.body()
+                    newItems = body?.results.orEmpty()
+                        .filter { result ->
+                            forkIsReleasedOrUnknown(
+                                result.releaseDate ?: result.firstAirDate, today
+                            )
+                        }
+                        .map { result ->
+                            ForkCatalogItem(
+                                tmdbId = result.id,
+                                title = result.title ?: result.name ?: "Untitled",
+                                posterUrl = result.posterPath?.let {
+                                    "https://image.tmdb.org/t/p/w500$it"
+                                },
+                                year = (result.releaseDate
+                                    ?: result.firstAirDate)?.take(4),
+                                rating = result.voteAverage?.takeIf { it > 0 },
+                                genreIds = result.genreIds.orEmpty()
+                            )
+                        }
+                    relaxLevel = level
+                    if (newItems.isNotEmpty() || append) break
                 }
                 _uiState.update { current ->
                     if (current.genreId != state.genreId ||
                         current.categoryId != state.categoryId ||
                         current.collectionId != state.collectionId ||
+                        current.decadeStart != state.decadeStart ||
                         current.sort != state.sort
                     ) {
                         current
@@ -390,6 +436,7 @@ fun BrowseScreen(
             Spacer(Modifier.width(12.dp))
             Text(
                 text = forkCollectionById(state.collectionId)?.title
+                    ?: state.decadeStart?.let { "${it}s Films" }
                     ?: state.category?.label?.takeIf { presetCategoryId != null }
                     ?: (if (isMovie) "Movies" else "Series"),
                 color = ForkText,
