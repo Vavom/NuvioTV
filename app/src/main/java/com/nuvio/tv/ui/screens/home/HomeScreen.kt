@@ -399,9 +399,6 @@ fun HomeScreen(
                                 isCatalogItemWatched = isCatalogItemWatched,
                                 onCatalogItemLongPress = onCatalogItemLongPress,
                                 onNavigateToServicePage = onNavigateToServicePage,
-        onWatchLiveEvent = onWatchLiveEvent,
-        onOpenMoodCategory = onOpenMoodCategory,
-        onOpenCollection = onOpenCollection,
                                 onWatchLiveEvent = onWatchLiveEvent,
                                 onOpenMoodCategory = onOpenMoodCategory,
                                 onOpenCollection = onOpenCollection
