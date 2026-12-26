@@ -360,27 +360,71 @@ class HomeExtrasViewModel @Inject constructor(
         _collectionArt.asStateFlow()
     private val _picked = MutableStateFlow<List<ForkPickedItem>>(emptyList())
     val picked: StateFlow<List<ForkPickedItem>> = _picked.asStateFlow()
-    private var loadedFor: String? = null
+    private val loadedArtFor = mutableSetOf<String>()
     private var pickedLoaded = false
+    private val _pickedBasis = MutableStateFlow<String?>(null)
+    val pickedBasis: StateFlow<String?> = _pickedBasis.asStateFlow()
 
-    fun loadEditorial(collections: List<ForkCollection>) {
+    fun loadEditorial(
+        collections: List<ForkCollection>,
+        genreSignals: List<String> = emptyList(),
+        excludeTitles: Set<String> = emptySet()
+    ) {
         collections.forEach { loadCollectionArtwork(it) }
-        if (pickedLoaded) return
+        if (pickedLoaded && genreSignals.isEmpty()) return
+        if (pickedLoaded && _pickedBasis.value?.startsWith("Based on") == true) return
         pickedLoaded = true
         viewModelScope.launch {
             runCatching {
                 if (BuildConfig.TMDB_API_KEY.isBlank()) return@runCatching
-                val response = tmdbApi.discoverMovies(
-                    apiKey = BuildConfig.TMDB_API_KEY,
-                    language = "en-US",
-                    page = 1,
-                    sortBy = "vote_average.desc",
-                    voteCountGte = 1000,
-                    releaseDateLte = forkToday().toString(),
-                    voteAverageGte = 7.5
-                )
-                _picked.value = response.body()?.results.orEmpty()
+                // Beta.24 personalisation: weight by the genres Noah
+                // actually watches (Continue Watching signals passed in),
+                // exclude in-progress titles, fall back to top-rated.
+                val topGenreIds = genreSignals
+                    .mapNotNull { name ->
+                        ForkMovieGenres.firstOrNull {
+                            it.name.equals(name.trim(), ignoreCase = true) ||
+                                (name.contains("Science Fiction", true) &&
+                                    it.name == "Sci-Fi")
+                        }?.id
+                    }
+                    .groupingBy { it }.eachCount().entries
+                    .sortedByDescending { it.value }
+                    .take(3).map { it.key }
+                suspend fun query(genres: String?, rating: Double, votes: Int) =
+                    tmdbApi.discoverMovies(
+                        apiKey = BuildConfig.TMDB_API_KEY,
+                        language = "en-US",
+                        page = 1,
+                        sortBy = "vote_average.desc",
+                        voteCountGte = votes,
+                        withGenres = genres,
+                        releaseDateLte = forkToday().toString(),
+                        voteAverageGte = rating
+                    ).body()?.results.orEmpty()
+                var results = if (topGenreIds.isNotEmpty()) {
+                    query(topGenreIds.joinToString("|"), 7.0, 300)
+                } else {
+                    emptyList()
+                }
+                val personalised = results.size >= 6
+                if (!personalised) {
+                    results = query(null, 7.5, 1000)
+                }
+                _pickedBasis.value = if (personalised) {
+                    val names = topGenreIds.mapNotNull { id ->
+                        ForkMovieGenres.firstOrNull { it.id == id }?.name
+                    }
+                    "Based on what you watch · ${names.joinToString(", ")}"
+                } else {
+                    "Top rated on TMDB"
+                }
+                _picked.value = results
                     .filter { forkIsReleasedOrUnknown(it.releaseDate, forkToday()) }
+                    .filter {
+                        (it.title ?: it.name ?: "").lowercase().trim() !in
+                            excludeTitles
+                    }
                     .take(18)
                     .map {
                         ForkPickedItem(
@@ -401,8 +445,7 @@ class HomeExtrasViewModel @Inject constructor(
     }
 
     fun loadCollectionArtwork(collection: ForkCollection) {
-        if (loadedFor == collection.id) return
-        loadedFor = collection.id
+        if (!loadedArtFor.add(collection.id)) return
         viewModelScope.launch {
             runCatching {
                 if (BuildConfig.TMDB_API_KEY.isBlank()) return@runCatching
@@ -652,12 +695,15 @@ fun ForkEditorialCollections(
     onOpenCollection: (String) -> Unit,
     onMoodClick: (String) -> Unit,
     onPickedClick: (ForkPickedItem) -> Unit,
+    genreSignals: List<String> = emptyList(),
+    excludeTitles: Set<String> = emptySet(),
     viewModel: HomeExtrasViewModel = hiltViewModel()
 ) {
     val collections = remember { forkCollectionRotation() }
-    LaunchedEffect(collections.map { it.id }) {
-        viewModel.loadEditorial(collections)
+    LaunchedEffect(collections.map { it.id }, genreSignals) {
+        viewModel.loadEditorial(collections, genreSignals, excludeTitles)
     }
+    val pickedBasis by viewModel.pickedBasis.collectAsState()
     val art by viewModel.collectionArt.collectAsState()
     val picked by viewModel.picked.collectAsState()
     val featured = collections.first()
@@ -902,8 +948,18 @@ fun ForkEditorialCollections(
                 color = Color.White,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(start = 48.dp, bottom = 12.dp)
+                modifier = Modifier.padding(start = 48.dp)
             )
+            pickedBasis?.let { basis ->
+                Text(
+                    text = basis,
+                    color = Color(0xFF98A2B8),
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(
+                        start = 48.dp, top = 2.dp, bottom = 12.dp
+                    )
+                )
+            }
             ForkPillRail(spacing = 16.dp, verticalPadding = 6.dp) {
                 items(picked, key = { it.tmdbId }) { item ->
                     Column(modifier = Modifier.width(264.dp)) {
