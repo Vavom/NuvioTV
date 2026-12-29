@@ -36,6 +36,7 @@ internal object AbiSelector {
         val noAbiMention = apkAssets.firstOrNull { asset ->
             knownAbis.none { abi -> asset.name.contains(abi, ignoreCase = true) }
         }
-        return noAbiMention ?: apkAssets.first()
+        // Never offer a known wrong-ABI APK; it would fail to install.
+        return noAbiMention
     }
 }
