@@ -155,7 +155,16 @@ class BrowseViewModel @Inject constructor(
     private var typeSet = false
 
     fun ensureType(mediaType: ForkMediaType) {
-        if (typeSet && _uiState.value.mediaType == mediaType) return
+        // Beta.27: re-entering the tab with an empty/error state refetches
+        // instead of staying stuck on the saved empty state forever.
+        if (typeSet && _uiState.value.mediaType == mediaType) {
+            val current = _uiState.value
+            if (current.items.isEmpty() && !current.isLoading) {
+                _uiState.update { it.copy(isLoading = true, error = null) }
+                fetchPage(page = 1, append = false)
+            }
+            return
+        }
         typeSet = true
         _uiState.update {
             it.copy(
@@ -525,11 +534,22 @@ fun BrowseScreen(
                 }
             }
             state.items.isEmpty() -> {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
                     Text(
                         text = "Nothing here yet",
                         color = ForkDim,
                         fontSize = 17.sp
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    BrowseChip(
+                        label = "Retry",
+                        icon = Icons.Default.Refresh,
+                        selected = true,
+                        onClick = { viewModel.retry() }
                     )
                 }
             }

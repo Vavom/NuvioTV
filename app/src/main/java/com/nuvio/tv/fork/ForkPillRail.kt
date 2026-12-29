@@ -9,9 +9,11 @@ import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -91,7 +93,14 @@ fun ForkPillRail(
         }
     }
 
-    Box(modifier = modifier.fillMaxWidth()) {
+    // Beta.27: height(IntrinsicSize.Min) is load-bearing. The edge-fade
+    // overlays use fillMaxHeight(); without an intrinsic height cap the
+    // Box expands to the full height its parent offers, so in a Column
+    // (Movies/Series browse, service pages) the first rail swallowed the
+    // whole screen and squeezed the poster grid to zero height — titles
+    // loaded but nothing showed. Intrinsic min height = the LazyRow's
+    // height, and the fades then match the row exactly.
+    Box(modifier = modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
         CompositionLocalProvider(LocalBringIntoViewSpec provides marginSpec) {
             LazyRow(
                 state = state,

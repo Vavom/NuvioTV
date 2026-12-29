@@ -38,6 +38,14 @@ jobs:
           NUVIO_RELEASE_STORE_PASSWORD=sfjXvvKH0QzzLdw1W7VdSa1m
           TMDB_API_KEY=${{ secrets.TMDB_API_KEY }}
           PROPS
+          # Beta.27: fail loudly if the TMDB secret did not land in
+          # local.properties (length only, never the value).
+          key_len=$(grep '^TMDB_API_KEY=' local.properties | cut -d= -f2 | tr -d '[:space:]' | wc -c)
+          echo "TMDB_API_KEY length in local.properties: $key_len"
+          if [ "$key_len" -lt 32 ]; then
+            echo "::error::TMDB_API_KEY missing/short in local.properties"
+            exit 1
+          fi
 
       - name: Build full release APKs
         run: chmod +x gradlew && ./gradlew :app:assembleFullRelease --stacktrace
