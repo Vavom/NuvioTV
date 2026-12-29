@@ -115,7 +115,8 @@ internal fun findRelocatedItemIndex(
 }
 
 // Fork (Home A): height reserved between hero and rows for service pills.
-private val FORK_PILL_STRIP_HEIGHT = 46.dp
+// Must match ServicePillRow height (44.dp) or pills overlap hero Play.
+private val FORK_PILL_STRIP_HEIGHT = 44.dp
 
 @Composable
 fun ModernHomeContent(

@@ -27,20 +27,20 @@ fun ServicePillRow(
     modifier: Modifier = Modifier
 ) {
     ForkPillRail(
-        modifier = modifier.height(72.dp),
+        modifier = modifier.height(44.dp),
         horizontalPadding = 4.dp,
         verticalPadding = 4.dp,
-        spacing = 14.dp,
-        fadeWidth = 64.dp
+        spacing = 10.dp,
+        fadeWidth = 48.dp
     ) {
         items(ForkStreamingServices, key = { it.key }) { service ->
             ForkFocusableBox(
                 onClick = { onServiceClick(service) },
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(10.dp),
                 backgroundColor = service.pillBackground,
                 modifier = Modifier
-                    .width(150.dp)
-                    .height(58.dp)
+                    .width(100.dp)
+                    .height(36.dp)
             ) {
                 Image(
                     painter = painterResource(service.logoRes),
@@ -48,7 +48,7 @@ fun ServicePillRow(
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
                 )
             }
         }

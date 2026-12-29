@@ -443,19 +443,6 @@ open class MainActivity : ComponentActivity() {
         val launchEpisodeTitle = intent?.getStringExtra("episodeTitle")
         captureDeepLinkIntent(intent)
 
-        // Fork: on-screen touch D-pad overlay (bottom-right) for phone testing.
-        window.decorView.post {
-            val overlay = androidx.compose.ui.platform.ComposeView(this)
-            overlay.setContent { com.nuvio.tv.fork.TouchDpadOverlay() }
-            (window.decorView as? android.view.ViewGroup)?.addView(
-                overlay,
-                android.view.ViewGroup.LayoutParams(
-                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                    android.view.ViewGroup.LayoutParams.MATCH_PARENT
-                )
-            )
-        }
-
         setContent {
             var hasSelectedProfileThisSession by rememberSaveable { mutableStateOf(false) }
             var startupSession by remember { mutableIntStateOf(0) }
